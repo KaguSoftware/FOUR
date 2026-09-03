@@ -300,6 +300,32 @@ export async function signOut() {
   revalidatePath("/", "layout");
 }
 
+/**
+ * Delete the account, entirely, through the same definer RPC the mobile app
+ * uses (`delete_own_account` — no parameters, the target comes from the JWT,
+ * every table cascades from the auth row).
+ *
+ * The typed word is re-checked here because a Server Function is reachable by
+ * direct POST — the client's disabled button is convenience, not a boundary.
+ * After the RPC the auth row is already gone; the sign-out that follows only
+ * clears the cookie so the proxy stops presenting a dead session.
+ */
+export async function deleteAccount(typed: string): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+
+  if (typed.trim() !== "DELETE") {
+    return { ok: false, error: "Type DELETE to confirm." };
+  }
+
+  const { error } = await supabase.rpc("delete_own_account");
+  if (error) {
+    return { ok: false, error: "Couldn't delete the account. Try again." };
+  }
+
+  await supabase.auth.signOut();
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------
 // Levers
 //

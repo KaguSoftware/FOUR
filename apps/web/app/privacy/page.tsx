@@ -141,7 +141,7 @@ export default function PrivacyPage() {
       <Section title="Deleting everything">
         <p className="text-ink-dim">
           <span className="text-ink">Settings → delete account</span>, in the
-          app. It is immediate and it is complete: every entry, note, lever,
+          app or on the web. It is immediate and it is complete: every entry, note, lever,
           signal and setting is removed along with the account itself. Nothing
           is kept in a holding area and there is no copy to ask about
           afterwards.

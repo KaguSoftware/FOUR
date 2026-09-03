@@ -4,7 +4,7 @@ import { ActivityManager } from "./activity-manager";
 import { LeverManager } from "./lever-manager";
 import { SlammedToggle } from "./slammed-toggle";
 import { TelegramSetup } from "./telegram-setup";
-import { BackLink } from "@/app/components/nav-link";
+import { BackLink, NavLink } from "@/app/components/nav-link";
 import { Wordmark } from "@/app/components/wordmark";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +50,10 @@ export default async function SettingsPage() {
           sign out
         </button>
       </form>
+
+      <NavLink href="/settings/delete-account" className="mt-4 -ml-2 px-2">
+        delete account
+      </NavLink>
     </main>
   );
 }

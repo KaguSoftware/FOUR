@@ -19,7 +19,15 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      // The lockfile carries TWO @types/react: mobile's (hoisted to the repo
+      // root) and this app's own (nested here, because the versions conflict).
+      // Vercel installs only this workspace, so the root copy never lands and
+      // next's own .d.ts files — which resolve `react` from the root — degrade
+      // React to `any`. Pin the whole program, next included, to this app's
+      // copy so both install shapes typecheck identically.
+      "react": ["./node_modules/@types/react"],
+      "react-dom": ["./node_modules/@types/react-dom"]
     }
   },
   "include": [

@@ -23,7 +23,15 @@ between 54 and 57.
 `@react-native-google-signin/google-signin` is a **native module**, so it is not
 in Expo Go's binary and the app cannot open there any more. This was an
 explicit owner decision on 2026-07-31 ("full native, dev build required") taken
-to get Credential Manager sign-in on Android.
+to get native Google sign-in on Android.
+
+**It is NOT Credential Manager**, despite what the older notes said. The free
+tier of this library exports `GoogleSignin` only; `GoogleOneTapSignIn` — the
+Credential Manager API — is behind the paid Universal Sign In licence. What
+ships is the deprecated `com.google.android.gms.auth.api.signin` intent flow on
+`play-services-auth:21.4.0`, which launches a full-screen Play Services
+activity rather than a bottom sheet. Corrected 2026-09-04 while diagnosing an
+`ApiException: INTERNAL_ERROR` on the Play build.
 
 **Testing is now a dev build**, which `eas.json` already has a profile for:
 
@@ -114,8 +122,8 @@ separated pills on iOS.
   plugin with no options**, which takes the plugin's *Firebase* branch and then
   demands `google-services.json` and `GoogleService-Info.plist`. This project
   has neither and does not use Firebase. **The plugin entry is removed from
-  `app.json` deliberately** — the native module still autolinks, and Credential
-  Manager needs only `webClientId` at runtime. Do not "fix" its absence.
+  `app.json` deliberately** — the native module still autolinks, and the legacy
+  flow needs only `webClientId` at runtime. Do not "fix" its absence.
 - **`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the *Web* client ID, never the
   Android one.** Android's client is matched by package name + SHA-1 and is
   never named in code. Confusing the two fails with `DEVELOPER_ERROR`, which

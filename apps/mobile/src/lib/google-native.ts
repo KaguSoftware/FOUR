@@ -17,9 +17,14 @@ import Constants from "expo-constants";
  * the sign-in screen renders its own quiet button instead of Google's.
  *
  * This does NOT walk back the 2026-07-31 "full native, dev build required"
- * decision — a dev build is still the real test vehicle, and Credential
- * Manager still needs one. It only stops the missing module from taking the
- * whole app down with it when someone opens Expo Go anyway.
+ * decision — a dev build is still the real test vehicle, and the native flow
+ * still needs one. It only stops the missing module from taking the whole app
+ * down with it when someone opens Expo Go anyway.
+ *
+ * For the record, because the older comments here and in HANDOFF said
+ * otherwise: what this module provides on the free tier is the deprecated
+ * `com.google.android.gms.auth.api.signin` intent flow, **not** Credential
+ * Manager. `GoogleOneTapSignIn` is not exported at this licence tier.
  */
 type GoogleSigninModule = typeof import("@react-native-google-signin/google-signin");
 

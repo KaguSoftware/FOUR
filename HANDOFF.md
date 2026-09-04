@@ -30,8 +30,8 @@ of what the screen did, not as failing tests, and several have been regressions
 invisible to `tsc`. See *The cross-screen sync trap* in Gotchas — it caused three
 separate reported bugs in one day.
 
-**⚠ Expo Go stopped working on 2026-07-31** — a native module (Google
-Credential Manager) is now in the tree, by the owner's explicit decision.
+**⚠ Expo Go stopped working on 2026-07-31** — a native module (Google Sign-In,
+the legacy intent flow) is now in the tree, by the owner's explicit decision.
 Testing means an **EAS dev build**. See *Gotchas* and *Development builds and
 push*.
 
@@ -95,7 +95,7 @@ As of **2026-07-28** it is becoming a real mobile product: multi-user accounts, 
 | **Proof trend** | **Daily points.** Plateau detection stays **weekly** |
 | Adaptive scope | One visual system, **two interaction layers** |
 | **Native components** | **Binding.** Use the platform's component wherever one exists — back, sheets, switches, pickers, alerts, list rows, tab bars. Custom only for the day grid, hero readout, lever buttons and takeover |
-| **Android depth** (2026-07-31) | **Full native — a dev build is required.** Native modules are allowed; **Expo Go no longer runs the app.** Owner's call, taken to get Credential Manager sign-in |
+| **Android depth** (2026-07-31) | **Full native — a dev build is required.** Native modules are allowed; **Expo Go no longer runs the app.** Owner's call, taken to get native Google sign-in |
 | **Android divergence** (2026-07-31) | **Android may look different where the Material idiom is conventional** — snackbars, summary-style settings rows, an M3 segmented group. The palette, the type ramp and the four custom components stay identical on both |
 
 **Why Expo, in one line:** widgets are native in *every* scenario (WidgetKit is SwiftUI-only; Android widgets are Kotlin/Glance), so the real choice was 1 app codebase + 1 derivation engine versus 2 app codebases + 3 derivation engines.
@@ -762,8 +762,72 @@ and check **Google sign-in** — that last one only if item 5 is done first,
 otherwise it fails in a way that looks like a broken app rather than a config
 gate.
 
+### Google sign-in on the Play build — OPEN, reported 2026-09-04
+
+A tester on the internal-testing track taps the Google button and gets
+`com.google.android.gms.common.api.ApiException: INTERNAL_ERROR` painted into
+the sign-in form. It **worked** on the EAS-signed dev/preview APKs. The one
+thing that changed is the distribution channel, and therefore the signing
+certificate.
+
+**Traced from source, so do not re-derive:** the status code is **8**
+(`CommonStatusCodes.INTERNAL_ERROR`). The library special-cases code 10 and
+rejects it through a two-arg overload that passes no throwable, so a code-10
+failure would render `Error: DEVELOPER_ERROR: …` with no Java class name. The
+observed string carries the FQCN, which only `reject(Exception)` produces.
+`PromiseImpl.kt` stamps `throwable.javaClass.canonicalName` onto `name`, and
+both the old bridge (`NativeModules.js`) and the New Architecture
+(`JavaTurboModule.cpp` `createRejectionError`) copy it through — Expo 54
+defaults the New Architecture on, and this app sets no `newArchEnabled`.
+
+**Ranked causes.** All four are server-side and need **no new build**:
+
+1. **~50% — the Play app-signing certificate has no Android OAuth client.**
+   Only the EAS *upload* key SHA-1 is registered. Fix: read the app-signing
+   SHA-1 from Play Console (*Protected with Play → Play Store distribution → Go
+   to Play app signing*) and create a **second** Android client for it.
+2. **~20% — Cloud consent / brand-verification state.** The app logo on the
+   Branding page still needs removing; it is what raised the "needs to be
+   verified" banner.
+3. **~15% — first-launch GMS transient.** Google documents 8 as retryable.
+4. **~8% — a `(package, SHA-1)` collision in a foreign Cloud project.** The
+   create-client form is the oracle: it refuses with "already exists in another
+   project".
+
+**Three cheap discriminators, none of which needs the tester:**
+
+- Open `https://yqphirnsvcqzstwjfshs.supabase.co/auth/v1/authorize?provider=google`
+  in a private window. Normal consent screen → the project is healthy and the
+  fault is certificate-scoped. An error → project-side, and the cert lane is a
+  dead end.
+- **Play Console → App bundle explorer → Downloads → "Download signed,
+  universal APK"** gives you the artifact under Play's own signing key.
+  `apksigner verify --print-certs` reads the real fingerprint, and sideloading
+  it reproduces the failure on any dev-accessible phone. The "we cannot
+  reproduce this locally" assumption was false.
+- `code=8` is **already in logcat on the shipped release build** —
+  `sign-in.tsx` logs it via `console.warn`, which is not `__DEV__`-gated and
+  there is no babel config stripping console calls. `adb logcat -s
+  ReactNativeJS:V`.
+
+**Ruled out with evidence, so nobody re-opens them:** the legacy-API sunset
+(`play-services-auth` 22.0.0 removed the classes on 2026-08-26, but that is
+compile-time and this build pins 21.4.0) · the 16.1.5 bump (one Gradle guard,
+zero Java changes) · a missing `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (produces a
+silent browser fallback, not an exception) · everything Supabase (it all runs
+*after* the throw, and a Supabase error renders as a sentence, never a FQCN).
+
+**Shipped 2026-09-04 while this stays open:** the native path now falls through
+to the browser round trip on failure, the status code is surfaced in release
+builds as `(code 8)`, and the raw Java string is replaced with a sentence. That
+unblocks testers over EAS Update regardless of which cause turns out to be
+real; it is a mitigation, not a fix.
+
 **Blocked / needs the owner:**
 
+- **Register the Play app-signing SHA-1** against a new Android OAuth client,
+  and **remove the app logo** from the Branding page. Both browser-only, both
+  server-side, both above.
 - **Rotate two credentials** — see Gotchas. Still outstanding from 2026-07-19.
 - **A development build** — see *Roadmap* step 15. This is the gate on push.
 - ~~**`20260730120000_drop_posture.sql` MUST WAIT for build 5**~~ — **resolved.
@@ -844,10 +908,24 @@ gate.
 
   A locally-built debug APK and an EAS build have **different** fingerprints,
   and Play App Signing adds a **third**, so each needs its own SHA-1
-  registered against the Android client. Getting it wrong presents as
-  `DEVELOPER_ERROR` and nothing else — the app falls back to the browser flow,
-  so it looks like the native sheet simply never appears rather than like a
-  misconfiguration.
+  registered against the Android client. **⚠ THIS PREDICTION CAME TRUE ON
+  2026-09-04** — see *Google sign-in on the Play build* below. An Android OAuth
+  client holds exactly one package + one SHA-1, so the Play app-signing
+  fingerprint needs its **own second client**; do not edit the existing
+  `EC:2F:BB:…` one or the EAS dev/preview APKs stop working.
+
+  Two things this paragraph used to claim, both **wrong**, corrected
+  2026-09-04:
+  - "presents as `DEVELOPER_ERROR` and nothing else" — the observed failure was
+    `ApiException: INTERNAL_ERROR` (status **8**), not 10. The library
+    special-cases code 10 into a different message entirely, so the code 8
+    string proves GMS did not classify it. Code 8 is the *unclassified* bucket;
+    absence of 10 is weak evidence, not exoneration.
+  - "the app falls back to the browser flow" — it did **not**. `oauth.ts`
+    returned any non-`null` native result, failure included, so the button
+    dead-ended. Fixed 2026-09-04: a native *failure* now falls through to the
+    browser round trip, while a cancellation and a Supabase rejection still do
+    not.
 
 - Note for a fresh chat: `apps/web/.env.local` is **not** on this machine, so the web dev server and the dev scripts cannot run here. Tests, typecheck, lint, both builds and `supabase db push` all work without it — `apps/mobile/.env.local` **does** exist.
 
@@ -982,9 +1060,9 @@ gate.
     summary rows in Settings, an M3 segmented button group, a sheet drag
     handle, hardware-Back through onboarding and the walkthrough, edge-to-edge
     declared, a real notification icon, a second notification channel for the
-    reminder, an AppCompat dialog theme, and **native Google Sign-In via
-    Credential Manager**. Verified: **162 tests, tsc clean across all three
-    workspaces, `expo lint` clean, both bundles export, the web app builds, and
+    reminder, an AppCompat dialog theme, and **native Google Sign-In via the
+    legacy `GoogleSignIn` intent flow**. Verified: **162 tests, tsc clean
+    across all three workspaces, `expo lint` clean, both bundles export, the web app builds, and
     30/30 contrast pairs pass** — the contrast check caught three of this
     pass's own defects at 1.35:1. Full notes in `apps/mobile/AGENTS.md`.
 23. **← ACTIVE (Android track): get the Android build onto a device.** The first Android build
@@ -1088,7 +1166,7 @@ gate.
 | Day grid | **Both clients: Home is 30 cells (10×3) beginning at day one until the account is 30 days old, then rolling; History is one calendar month per swipe (7 wide, padded to 6 rows).** Today pulses on both. Every day opens a read-only panel | Done — this is the final shape | 07-31, revised 2026-08-03 |
 | Day panel | Levers + their detail text + that day's signals, read-only. Historical `energy`/`sleep`/`note` rows still render here; only `mood` is written going forward. **No `amount`** — that column exists only after the optional-weight migration, and nothing reads it any more | Unchanged | Done 2026-07-31 |
 | iOS device testing | **The owner's iPhone is registered to the Apple team** (2026-08-03), so ad-hoc builds can install. Expo Go also boots again since google-signin went lazy. **No iOS development build has ever been made** | A dev build, then push and native sign-in verified on it | Just needs the build |
-| Android nativeness | **Full pass done 2026-07-31, unseen on hardware.** Ripples, Android haptic constants, Material snackbar, summary settings rows, M3 segmented group, sheet drag handle, hardware Back, edge-to-edge, notification icon, two channels, dialog theme, Credential Manager sign-in | Unchanged — this IS the intended shape | Needs a device |
+| Android nativeness | **Full pass done 2026-07-31, unseen on hardware.** Ripples, Android haptic constants, Material snackbar, summary settings rows, M3 segmented group, sheet drag handle, hardware Back, edge-to-edge, notification icon, two channels, dialog theme, native Google sign-in | Unchanged — this IS the intended shape | Needs a device |
 | Android widgets | None | Glance/Kotlin, same as the iOS WidgetKit one | v1.1 |
 | Android launcher shortcuts | **None.** Long-press → "log a lever" is genuinely native and genuinely wanted | A `shortcuts.xml` config plugin + a deep-link route | Deferred with the widget work — same surface, same build |
 | Material You | **Not doing it.** Dynamic colour contradicts the locked two-hue palette | — | Closed |
@@ -1257,7 +1335,7 @@ gate.
     Sole authorised redirect URI
     `https://yqphirnsvcqzstwjfshs.supabase.co/auth/v1/callback`, no JS origins.
     A client secret **is** present — that is correct and belongs to the
-    server-side web flow Supabase runs. **Credential Manager does not use it;
+    server-side web flow Supabase runs. **The native Android flow does not use it;
     do not rotate it.**
   - **An Android OAuth client was created later that day** — `four (Android)`,
     ID `1017110614147-naissv1ogrlht1ba3rpmgekdn3ssbbtp.apps.googleusercontent.com`,
@@ -1300,7 +1378,7 @@ gate.
 - **⚠ Expo Go can no longer run this app, as of 2026-07-31.**
   `@react-native-google-signin/google-signin` is a native module and is not in
   Expo Go's binary. This was the owner's explicit decision that day ("full
-  native, dev build required"), taken to get Credential Manager sign-in. **The
+  native, dev build required"), taken to get native Google sign-in. **The
   Android testing loop is now an EAS dev build**, which `eas.json` already has
   a profile for. `npm run android` / `npm run ios` are still
   `expo start --<platform>` on purpose — `expo prebuild` rewrites them to
@@ -1322,7 +1400,7 @@ gate.
   plugin's *Firebase* branch and then requires `google-services.json` and
   `GoogleService-Info.plist`. This project has neither and does not use
   Firebase. **The entry was removed from `app.json` deliberately** — the native
-  module still autolinks, and Credential Manager needs only `webClientId` at
+  module still autolinks, and the legacy flow needs only `webClientId` at
   runtime. Do not "fix" its absence.
 
 - **`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the *Web* client ID, never the

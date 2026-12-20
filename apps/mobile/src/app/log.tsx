@@ -21,17 +21,19 @@ import { color, radius, size, space, TAP } from "@/theme";
 /**
  * The optional half of one tap.
  *
- * Tapping a lever logs the day. Full stop. This sheet exists only to attach
- * *what* you did, and every route out of it is a valid log — including
- * dismissing it by swiping down, which still leaves the day up, because the
- * entry is written the moment you choose anything here and "just mark it up"
- * is always offered.
+ * Tapping a lever logs the day. Full stop — the dashboard writes it and never
+ * comes here. Tapping it AGAIN opens this: what is recorded, the option to say
+ * what you did, and the option to take the day back. Every route out of it,
+ * swiping it down included, leaves the day as it was.
+ *
+ * Until the practice-copy tutorial was built, the FIRST tap opened this too,
+ * and nothing was logged until a second one here. The not-yet-logged state
+ * below still works and is still reachable by a stale deep link or by an undo
+ * racing the sheet; it is no longer on the way to anything.
  *
  * **It is also where a logged lever is un-logged.** There used to be a separate
  * undo control on the dashboard; putting it here means the lever is the only
- * thing you ever press, and what you can do with it lives behind it. Tapping a
- * lever you already logged opens this in its second state: what is recorded,
- * the option to add what else you did, and the option to take the day back.
+ * thing you ever press, and what you can do with it lives behind it.
  *
  * Ranked by what has actually worked, so restarting is reopening a file rather
  * than reinventing anything. An empty playbook is a working screen: the button
@@ -251,7 +253,7 @@ export default function LogSheet() {
 
       {items.length > 0 && logged && (
         <Label style={{ color: color.inkMute, marginBottom: space[1] }}>
-          add what else you did
+          {detail ? "add what else you did" : "add what you did"}
         </Label>
       )}
 
@@ -326,7 +328,10 @@ export default function LogSheet() {
             paddingHorizontal: space[4],
           }}
         >
-          <Body tone="mute">something else</Body>
+          {/* "Else" than what, with no chips above it? */}
+          <Body tone="mute">
+            {items.length > 0 ? "something else" : "what did you do?"}
+          </Body>
         </Pressable>
       )}
 

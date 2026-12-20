@@ -1,6 +1,8 @@
+import type { RefObject } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { rankActivities, type Interval } from "@four/core";
+import { TextButton } from "./button";
 import { androidMetrics, Body, Label, Mono } from "./ui";
 import { committed } from "@/lib/haptics";
 import { pressFill, pressFillFlat, ripple } from "@/lib/press";
@@ -15,12 +17,21 @@ import type { LeverRow, PlaybookItem } from "@/lib/status";
  *     counterproductive.
  *   - **No zero anywhere.** The last completed run is reported with its final
  *     length, because a break is an outage, not a wipe.
- *   - **No navigation.** There is exactly one thing to do here.
+ *   - **No navigation.** There is exactly one thing to do here. The one link,
+ *     at the very bottom, explains the thing; it does not lead away from it.
  *   - **There is always a reachable action.** The playbook is empty for every
  *     new account, so "just mark it up" is the floor of this screen, not a
  *     nicety. A takeover with nothing tappable is the worst dead end this
  *     product could ship.
  */
+export type TakeoverRefs = {
+  /** The whole screen's content. */
+  content?: RefObject<View | null>;
+  /** Everything on it that logs: the playbook and the levers. */
+  actions?: RefObject<View | null>;
+  levers?: RefObject<View | null>;
+};
+
 export function Takeover({
   down,
   levers,
@@ -30,6 +41,10 @@ export function Takeover({
   lastDetail,
   busy,
   onLog,
+  onHowItWorks,
+  refs,
+  scrollRef,
+  scrollEnabled = true,
 }: {
   down: number;
   levers: LeverRow[];
@@ -39,6 +54,12 @@ export function Takeover({
   lastDetail: string | null;
   busy: boolean;
   onLog: (lever: string, detail: string | null) => void;
+  /** The "how restarting works" link. Omitted on the practice copy. */
+  onHowItWorks?: () => void;
+  refs?: TakeoverRefs;
+  /** Both for the spotlight — see `Screen`. */
+  scrollRef?: RefObject<ScrollView | null>;
+  scrollEnabled?: boolean;
 }) {
   const insets = useSafeAreaInsets();
 
@@ -63,6 +84,8 @@ export function Takeover({
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
       <ScrollView
+        ref={scrollRef}
+        scrollEnabled={scrollEnabled}
         style={{ flex: 1, backgroundColor: color.bg }}
         // JS owns the insets here, same as `Screen` — see its docblock. Left
         // automatic, UIKit adds its own on top a frame late and the screen jumps.
@@ -76,6 +99,7 @@ export function Takeover({
           paddingHorizontal: space[5],
         }}
       >
+        <View ref={refs?.content} collapsable={false}>
         {/* Top of the screen, not centred: the first thing your eye lands on. */}
         <Text
           style={{
@@ -89,7 +113,12 @@ export function Takeover({
           DOWN {down} DAYS
         </Text>
 
-        <Label style={{ marginTop: space[8], marginBottom: space[2] }}>
+        <View
+          ref={refs?.actions}
+          collapsable={false}
+          style={{ marginTop: space[8] }}
+        >
+        <Label style={{ marginBottom: space[2] }}>
           Minimum to get back up
         </Label>
 
@@ -138,7 +167,11 @@ export function Takeover({
           {options.length > 0 ? "or just mark it up" : "your levers"}
         </Label>
 
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+        <View
+          ref={refs?.levers}
+          collapsable={false}
+          style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}
+        >
           {levers.map((lever, i) => {
             const full =
               levers.length === 1 || (levers.length === 3 && i === 2);
@@ -183,6 +216,7 @@ export function Takeover({
             );
           })}
         </View>
+        </View>
 
         {/* Reported as a completed thing with a final length. There is no counter
           here that got reset — that is the entire point. */}
@@ -192,6 +226,13 @@ export function Takeover({
             <Mono style={{ color: color.inkDim }}>{lastRun.days}</Mono> days
             {lastDetail ? ` · ${lastDetail}` : ""}
           </Body>
+        )}
+        </View>
+
+        {onHowItWorks && (
+          <View style={{ marginTop: space[6], alignItems: "flex-start" }}>
+            <TextButton title="how restarting works" onPress={onHowItWorks} />
+          </View>
         )}
       </ScrollView>
 

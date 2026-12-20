@@ -17,6 +17,8 @@ import {
   ACTIVITY_FULL_COPY,
   DETAIL_MAX,
   MAX_LEVERS,
+  MIN_START_LEVERS,
+  START_LEVERS_ERROR,
   MOOD_KIND,
   MOOD_MAX,
   MOOD_MIN,
@@ -440,8 +442,8 @@ export async function completeOnboarding(labels: string[]): Promise<LeverResult>
   if (state.onboarded) return { ok: true };
 
   const cleaned = labels.map((l) => l.trim()).filter((l) => l.length > 0);
-  if (cleaned.length === 0) {
-    return { ok: false, error: "Name at least one lever — one is enough." };
+  if (cleaned.length < MIN_START_LEVERS) {
+    return { ok: false, error: START_LEVERS_ERROR };
   }
   if (cleaned.length > MAX_LEVERS) {
     return { ok: false, error: "Four levers is the maximum." };

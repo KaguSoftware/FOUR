@@ -159,6 +159,29 @@ Regenerate the notification icon with `npm run icon:notification` from the repo
 root. Android reads **only the alpha channel** of a small icon and tints it, so
 a source with a full-canvas alpha renders as the white square everyone knows.
 
+## The tutorials and edit mode (2026-12-20)
+
+- **Words, order and rules are in `packages/core/tutorial.ts`; sample days in
+  `packages/core/practice.ts`.** Both are pure and tested. Changing a sentence
+  or a step never means opening a component.
+- **`src/app/practice.tsx` must never be able to write.** It imports no
+  outbox, no Supabase and no `lib/` writer. It draws `DashboardView`,
+  `HistoryView`, `ProofView`, `Takeover` and `ActivityManager` — the same
+  components the tabs draw — and every write is a callback. Add a screen
+  feature to the view, not to the tab, or the tutorial will not have it.
+- **`src/components/spotlight.tsx` knows nothing about either caller.** It
+  cannot draw over a native sheet, which is why the practice copy shows the
+  day and the activity editor as in-tree panels.
+- **Never read `someRef.current` inside a worklet.** A worklet copies what it
+  closes over when the gesture is BUILT. `lever-buttons.tsx` did this, so a
+  second drag began from the order before the first. Call a stable JS function
+  with `runOnJS` and read the ref in there.
+- **Never reorder the rendered children during a drag.** Moving the lifted
+  view among its siblings ended the gesture at the first swap. Levers render in
+  a fixed order and are placed by slot.
+- **One tap logs; tapping a lit lever opens `log.tsx`.** The sheet is no longer
+  on the logging path.
+
 ## Versions are not hand-picked
 
 `package.json` versions are transcribed from `expo@54`'s own

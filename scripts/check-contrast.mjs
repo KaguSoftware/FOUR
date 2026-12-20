@@ -72,8 +72,9 @@ const T = {
   "google-red": [234, 67, 53],
 };
 
-// The tour's scrim: `bg` at 0.78 alpha over the live dashboard (the SCRIM
-// constant in apps/mobile/src/components/tour.tsx — change one, change both).
+// The spotlight's scrim: `bg` at 0.78 alpha over the dashboard (the SCRIM
+// constant in apps/mobile/src/components/spotlight.tsx — change one, change
+// both). Rows named "tour" below are that spotlight, under its first name.
 // Anything drawn ON the scrim sits on a composite ground, so the composites
 // are computed here the same way the compositor does, and measured like any
 // other token. `surface-hi` under the scrim is the LIGHTEST ground the ring
@@ -275,6 +276,31 @@ const ENFORCED = [
   ["tour · skip button label", "ink-dim", "surface-hi", TEXT],
   ["tour · skip button edge vs scrim", "line-hi", "scrim-over-surface-hi", NONTEXT],
 
+  // --- edit mode and the practice copy, added 2026-12-20 -------------------
+  //
+  // The "+" on a lever in edit mode. Drawn half on the lever and half off it,
+  // so the disc owes its floor on both grounds, and the bars on the disc.
+  ["edit mode · + badge on a lever", "ink", "surface-hi", NONTEXT],
+  ["edit mode · + badge on a logged lever", "ink", "surface", NONTEXT],
+  ["edit mode · + badge on the page", "ink", "bg", NONTEXT],
+  ["edit mode · the + on its badge", "bg", "ink", NONTEXT],
+  // Reduce-motion's replacement for the wobble. With the movement gone this
+  // stroke is what says the levers are being edited, so it is measured on
+  // every ground it borders — and against the resting stroke, because
+  // "brighter than usual" is the whole message.
+  ["edit mode · still outline on the page", "ink-dim", "bg", NONTEXT],
+  ["edit mode · still outline on a lever", "ink-dim", "surface-hi", NONTEXT],
+  ["edit mode · still outline on a logged lever", "ink-dim", "surface", NONTEXT],
+  // The banner that says none of this is real. If one line in the tutorial
+  // has to be readable it is that one.
+  ["practice · banner text", "ink-dim", "surface", TEXT],
+  ["practice · exit", "ink-mute", "surface", TEXT],
+  ["practice · day counter on the card", "ink-dim", "surface-hi", TEXT],
+  // The web's in-place hint is a bordered line on the page.
+  ["hint note · text", "ink", "surface", TEXT],
+  ["hint note · ok", "ink-dim", "surface", TEXT],
+  ["hint note · edge", "line-hi", "bg", NONTEXT],
+
   // Today's marker became a marching dashed ring (2026-08-04) — ink dashes
   // drawn by SVG over the cell border band. State carried by a stroke, so it
   // owes 1.4.11 on the darkest ground it borders (the page, in the gaps
@@ -283,6 +309,11 @@ const ENFORCED = [
 ];
 
 const EXEMPT = [
+  [
+    "practice · empty sample cell's edge on the card",
+    "line-hi", "surface-hi",
+    "2.80:1. The large cell beside the levers, before any is lit. The count next to it reads 0 / 4 and the card says to tap one, so nothing rests on seeing this outline; it only has to look like a cell that is waiting. What the cell is FOR, getting brighter, is carried by its fill against the card.",
+  ],
   [
     "google button · the mark's four hues on white",
     "google-yellow", "google-bg",

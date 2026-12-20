@@ -88,9 +88,9 @@ export default function RootLayout() {
       <SessionProvider>
         <StatusBar style="light" />
         {/* Above the navigator, so a snackbar raised from a sheet or a pushed
-            screen is neither clipped by it nor dismissed with it. Android
-            only in effect — on iOS `useNotify` goes straight to `Alert` and
-            this provider never renders anything. */}
+            screen is neither clipped by it nor dismissed with it. On iOS
+            only the quiet notice reaches it — `useNotify` goes straight to
+            `Alert` there. */}
         <SnackbarProvider>
           <RootNavigator fontsLoaded={fontsLoaded} />
         </SnackbarProvider>
@@ -174,6 +174,20 @@ function RootStack({
         <Stack.Screen name="add-lever" options={SHEET} />
         {/* Read-only: what a tapped day held. */}
         <Stack.Screen name="day" options={SHEET} />
+        {/* The note on an outage, and the dashboard's "?" list. */}
+        <Stack.Screen name="outage" options={SHEET} />
+        <Stack.Screen name="topics" options={SHEET} />
+        {/* The tutorials, on made-up data. A full screen over the tabs, so
+            there is no live tab bar to wander off on, and no swipe back: Back
+            means one step here, and "exit" is on screen throughout. */}
+        <Stack.Screen
+          name="practice"
+          options={{
+            headerShown: false,
+            gestureEnabled: false,
+            animation: "fade",
+          }}
+        />
         {/* The activity editor, opened from the log sheet. A full-height
             modal, NOT the formSheet options above: its height changes as rows
             are added and deleted, and `fitToContents` measures once — a sheet

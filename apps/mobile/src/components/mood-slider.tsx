@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Alert, Platform, Pressable, TextInput, View } from "react-native";
 import Slider from "@react-native-community/slider";
 import {
@@ -78,6 +78,8 @@ export function MoodStrip({
   week,
   onCommit,
   saving = false,
+  barsRef,
+  sliderRef,
 }: {
   /** Exactly `DAYS` entries, oldest first, today last. From `moodWeek`. */
   week: MoodDay[];
@@ -85,6 +87,9 @@ export function MoodStrip({
   onCommit: (value: number) => void;
   /** While the write is in flight. */
   saving?: boolean;
+  /** For the tutorial to point at: the two halves are two lessons. */
+  barsRef?: RefObject<View | null>;
+  sliderRef?: RefObject<View | null>;
 }) {
   /**
    * The bar width, measured once and floored to a whole pixel.
@@ -185,6 +190,7 @@ export function MoodStrip({
 
       {/* The chart. Read-only: it reports, the slider below sets. */}
       <View
+        ref={barsRef}
         accessible
         accessibilityRole="image"
         accessibilityLabel={`Last ${DAYS} days. ${answered} answered.`}
@@ -274,6 +280,8 @@ export function MoodStrip({
         </View>
       ) : (
         <View
+          ref={sliderRef}
+          collapsable={false}
           style={{
             flexDirection: "row",
             alignItems: "center",

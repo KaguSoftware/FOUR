@@ -38,6 +38,16 @@ import { addDays } from "./uptime";
 export const MAX_LEVERS = 4;
 
 /**
+ * How many levers setup asks for before it lets anyone in.
+ *
+ * Setup only. Archiving down to one later is still allowed, and any ONE lever
+ * still makes a day count: this is what you choose between, not a quota.
+ */
+export const MIN_START_LEVERS = 2;
+export const START_LEVERS_COPY = "name two to start. you can have up to four.";
+export const START_LEVERS_ERROR = "Name two levers to start.";
+
+/**
  * The first day of Home's trailing block.
  *
  * `max(firstDay, today - (days - 1))`, and that single expression is the whole

@@ -4,7 +4,12 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { completeOnboarding } from "@/app/actions";
 import { Wordmark } from "@/app/components/wordmark";
-import { MAX_LEVERS } from "@four/core";
+import {
+  MAX_LEVERS,
+  MIN_START_LEVERS,
+  START_LEVERS_COPY,
+  START_LEVERS_ERROR,
+} from "@four/core";
 
 /**
  * First run, in one screen.
@@ -19,15 +24,17 @@ import { MAX_LEVERS } from "@four/core";
  */
 export function Onboarding() {
   const router = useRouter();
-  const [labels, setLabels] = useState<string[]>([""]);
+  const [labels, setLabels] = useState<string[]>(() =>
+    Array<string>(MIN_START_LEVERS).fill(""),
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const named = labels.map((l) => l.trim()).filter(Boolean);
 
   function finish() {
-    if (named.length === 0) {
-      setError("Name at least one lever — one is enough.");
+    if (named.length < MIN_START_LEVERS) {
+      setError(START_LEVERS_ERROR);
       return;
     }
     setError(null);
@@ -83,15 +90,16 @@ function Levers({
   }
 
   function remove(i: number) {
-    onChange(labels.length > 1 ? labels.filter((_, n) => n !== i) : [""]);
+    if (labels.length > MIN_START_LEVERS)
+      onChange(labels.filter((_, n) => n !== i));
   }
 
   return (
     <>
       <div className="mb-10">
         <p className="text-ink text-lg leading-snug">
-          A day counts if you do{" "}
-          <strong className="font-medium">one small thing</strong>.
+          four things you&apos;d like to do every day. do any{" "}
+          <strong className="font-medium">one</strong> and the day counts.
         </p>
         <p className="text-ink-mute mt-3 text-sm leading-relaxed">
           No streaks. No scores. Nothing here resets to zero.
@@ -107,8 +115,7 @@ function Levers({
       >
         <p className="label mb-1">your levers — up to {MAX_LEVERS}</p>
         <p className="text-ink-mute mb-4 text-xs leading-relaxed">
-          One small thing you can still do on a bad day — gym, food, pages,
-          meds. You can change these later.
+          {START_LEVERS_COPY}
         </p>
 
         <div className="flex flex-col gap-2">
@@ -123,9 +130,9 @@ function Levers({
                 aria-label={`Lever ${i + 1}`}
                 className="bg-surface border-line focus:border-line-hi text-ink placeholder:text-ink-mute min-h-14 min-w-0 flex-1 rounded border px-4 text-sm transition-colors outline-none"
               />
-              {/* Only offered once there is something to remove, so the first
+              {/* Only offered past the two that setup needs, so a required
                   field never looks like it can be deleted out from under you. */}
-              {labels.length > 1 && (
+              {labels.length > MIN_START_LEVERS && (
                 <button
                   type="button"
                   onClick={() => remove(i)}

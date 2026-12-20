@@ -1,5 +1,7 @@
 import { requireStatus } from "@/lib/system";
+import { monthsBetween } from "@four/core";
 import { MonthStack } from "../components/day-grid";
+import { HintNote } from "../components/hint-note";
 import { BackLink } from "@/app/components/nav-link";
 import { Wordmark } from "@/app/components/wordmark";
 
@@ -45,6 +47,16 @@ export default async function HistoryPage() {
           month and how much of it was up, so the span is never a guess — the
           old ninety unlabelled squares said nothing about what they covered. */}
       <section className="mb-10">
+        <HintNote
+          id="history"
+          userId={status.state.user_id}
+          // Nowhere to go back to until there is a second month.
+          relevant={
+            entries.length > 0 &&
+            monthsBetween(entries[0].logged_for, today).length > 1
+          }
+          className="mb-4"
+        />
         <MonthStack
           entries={entries}
           signals={status.signals}

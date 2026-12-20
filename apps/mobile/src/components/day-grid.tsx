@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -97,12 +97,16 @@ function firstLogged(entries: readonly Entry[]): string | null {
   return first;
 }
 
+/** Particular days a tutorial wants to point at, by date. */
+export type CellRefs = ReadonlyMap<string, RefObject<View | null>>;
+
 export function DayGrid({
   entries,
   today,
   spans,
   days = 30,
   onPressDay,
+  cellRefs,
 }: {
   entries: Entry[];
   today: string;
@@ -111,6 +115,7 @@ export function DayGrid({
   days?: number;
   /** Omitted where the grid is a specimen rather than a control. */
   onPressDay?: (date: string) => void;
+  cellRefs?: CellRefs;
 }) {
   const fired = firedByDate(entries);
 
@@ -203,6 +208,7 @@ export function DayGrid({
                 // while the block is pinned to day one.
                 future={date > today}
                 onPress={onPressDay}
+                cellRef={cellRefs?.get(date)}
                 // Home's cells land near 31pt — under the 44pt minimum, and the
                 // reason History's calendar is the comfortable place to open a
                 // day. No hitSlop: at a 6pt gap the slop regions would overlap
@@ -249,8 +255,8 @@ export function MonthStack({
   spans: LeverSpan[];
   onPressDay?: (date: string) => void;
   /**
-   * A completed swipe to another page. The tour's History step advances on
-   * it; nothing else listens today. Fires on settle, not per frame.
+   * A completed swipe to ANOTHER page. Fires on settle, not per frame, and not
+   * for a swipe that springs back to the month it started on.
    */
   onPageChange?: () => void;
 }) {
@@ -263,6 +269,9 @@ export function MonthStack({
   // on this Hermes; `slice().reverse()` copies rather than mutating core's array.
   const anchors = monthsBetween(earliest, today).slice().reverse();
   const last = anchors.length - 1;
+  // Null until the first swipe, so the starting page is `last` even if the
+  // history grew since this mounted.
+  const page = useRef<number | null>(null);
 
   return (
     <View
@@ -292,7 +301,12 @@ export function MonthStack({
             offset: width * index,
             index,
           })}
-          onMomentumScrollEnd={onPageChange}
+          onMomentumScrollEnd={(e) => {
+            const at = Math.round(e.nativeEvent.contentOffset.x / width);
+            const from = page.current ?? last;
+            page.current = at;
+            if (at !== from) onPageChange?.();
+          }}
           renderItem={({ item, index }) => (
             <View style={{ width }}>
               <MonthView
@@ -458,7 +472,9 @@ function DayCell({
   future = false,
   size,
   onPress,
+  cellRef,
 }: {
+  cellRef?: RefObject<View | null>;
   date: string;
   fill: string | null;
   isToday: boolean;
@@ -478,7 +494,15 @@ function DayCell({
   // not read as "you are here" on a real phone, and Home — the screen opened
   // to decide whether today is done — is where that has to land hardest.
   if (isToday) {
-    return <TodayCell fill={fill} date={date} size={size} onPress={onPress} />;
+    return (
+      <TodayCell
+        fill={fill}
+        date={date}
+        size={size}
+        onPress={onPress}
+        cellRef={cellRef}
+      />
+    );
   }
 
   const style = {
@@ -516,6 +540,7 @@ function DayCell({
 
   return (
     <Pressable
+      ref={cellRef}
       onPress={() => onPress(date)}
       accessibilityRole="button"
       accessibilityLabel={`${date}: ${fill ? "up" : "down"}`}
@@ -570,7 +595,9 @@ function TodayCell({
   date,
   size,
   onPress,
+  cellRef,
 }: {
+  cellRef?: RefObject<View | null>;
   fill: string | null;
   date: string;
   /** See `DayCell`. Home measures; History flexes. */
@@ -685,6 +712,7 @@ function TodayCell({
 
   return (
     <Pressable
+      ref={cellRef}
       onPress={() => onPress(date)}
       accessibilityRole="button"
       accessibilityLabel={`${date}, today: ${fill ? "up" : "down"}`}

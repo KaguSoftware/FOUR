@@ -209,6 +209,18 @@ function Snackbar({
 }
 
 /**
+ * A line that is never worth a dialog, on either platform.
+ *
+ * `useNotify` raises an `Alert` on iOS, which is right for a failure and wrong
+ * for "skipped": skipping a tutorial promises one tap and no confirmation, and
+ * an alert with an OK button is a second tap. This shows the same bar on both.
+ */
+export function useQuietNotice() {
+  const api = useContext(SnackbarContext);
+  return useCallback((text: string) => api?.show({ text }), [api]);
+}
+
+/**
  * The hook screens call.
  *
  * Returns a `notify` that is a snackbar on Android and `Alert.alert` on iOS,

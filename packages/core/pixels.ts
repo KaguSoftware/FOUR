@@ -419,16 +419,33 @@ export type WallGrid = { cols: number; rows: number; cell: number; gap: number }
  * `KEEP` alone, or to nothing.
  *
  * So the cell size follows from the narrowest screen the app supports. At 8dp
- * cells and a 2dp gap, a 320pt phone yields 32 columns and a 390pt one yields
- * 39 — both comfortably clear of 29, with margin to spare. A 14dp cell, which
- * is what the day grid uses, gives 23 columns and silently loses half the
- * message. Do not raise this without recomputing that.
+ * cells and a 2dp gap, a 390pt phone's wall gets 35 columns, clear of 29 with
+ * margin to spare. A 14dp cell, which is what the day grid uses, gives 23
+ * columns and silently loses half the message. Do not raise this without
+ * recomputing that.
+ *
+ * A 320pt phone does NOT clear it at this size. Its wall is 280pt wide once the
+ * page padding is off, which is 28 columns — one short, so the whole month
+ * revealed nothing. `WORD_COLS` is what covers that.
  *
  * The happy side effect is that it is also what makes the screen read as
  * *pixels* rather than as tiles: ~2,500 of them on a phone.
  */
 const GRID_TARGET = 8;
 const GRID_GAP = 2;
+
+/**
+ * The widest word in `MOTTOS` — five glyphs of five cells and four gaps, 29 —
+ * and its one-column margin either side. Without the margin the layout prefers
+ * a SHORTER message that keeps it, and drops words.
+ */
+const WORD_COLS = 31;
+/**
+ * How small a cell may get to make room for that word. Below this the box is
+ * not a narrow phone, it is too small for a message, and a wall without one is
+ * still a valid wall.
+ */
+const MIN_CELL = 6;
 
 /**
  * How many cells fit a measured box.
@@ -459,10 +476,14 @@ export function wallGrid(opts: {
   const width = Number.isFinite(opts.width) ? Math.max(opts.width, 0) : 0;
   const height = Number.isFinite(opts.height) ? Math.max(opts.height, 0) : 0;
 
-  const cols = Math.min(
-    Math.max(Math.floor((width + gap) / (target + gap)), 1),
-    maxCols,
-  );
+  const natural = Math.max(Math.floor((width + gap) / (target + gap)), 1);
+  // Slightly smaller cells rather than a message that silently is not there.
+  // Only at the default size: a caller that named a target meant it.
+  const squeeze =
+    opts.target === undefined &&
+    natural < WORD_COLS &&
+    (width - gap * (WORD_COLS - 1)) / WORD_COLS >= MIN_CELL;
+  const cols = Math.min(squeeze ? WORD_COLS : natural, maxCols);
   const cell = cols > 0 ? (width - gap * (cols - 1)) / cols : 0;
   const rows = Math.min(
     Math.max(Math.floor((height + gap) / (cell + gap)), 1),

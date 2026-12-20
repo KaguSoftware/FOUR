@@ -12,7 +12,6 @@ import {
   ValueRow,
 } from "@/components/settings-ui";
 import { Logo } from "@/components/ui";
-import { requestTour } from "@/lib/tour";
 import { space } from "@/theme";
 
 /**
@@ -47,17 +46,14 @@ export default function AboutScreen() {
       <Group first>
         <ValueRow title="Version" value={version} />
         <RowRule />
-        {/* The tour, on demand. It runs ON the dashboard — it spotlights that
-            screen's real elements — so this row can only ask for it and go
-            there (see lib/tour.ts). It runs automatically exactly once per
-            device; this row is the way back to it, and it is also how the
-            first-launch behaviour gets retested, since both paths render the
-            identical <Tour />. */}
+        {/* The full tutorial. It runs on a practice copy in its own route, so
+            it can open from anywhere; going home first means leaving it lands
+            on the dashboard it was about. */}
         <ActionRow
           title="How four works"
           onPress={() => {
-            requestTour();
             router.navigate("/");
+            router.push("/practice");
           }}
         />
       </Group>

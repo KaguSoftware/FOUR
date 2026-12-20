@@ -1,5 +1,6 @@
 "use client";
 
+import { HintNote } from "./hint-note";
 import { NavLink } from "./nav-link";
 import { useState, useTransition } from "react";
 import { logEntry } from "@/app/actions";
@@ -22,6 +23,7 @@ import { rankActivities, type Interval } from "@four/core";
  *     no reachable action would be the worst dead end this product could have.
  */
 export function Takeover({
+  userId,
   down,
   levers,
   playbook,
@@ -29,6 +31,7 @@ export function Takeover({
   lastRun,
   lastDetail,
 }: {
+  userId: string;
   down: number;
   levers: LeverRow[];
   playbook: PlaybookItem[];
@@ -75,6 +78,7 @@ export function Takeover({
       <h1 className="text-down mb-1.5 text-2xl font-medium tracking-tight">
         DOWN {down} DAYS
       </h1>
+      <HintNote id="recovery" userId={userId} down={down} className="mt-6" />
       <p className="label mt-8 mb-2">Minimum to get back up</p>
 
       <div className="flex flex-col gap-2">

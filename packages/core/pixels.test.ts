@@ -454,3 +454,25 @@ describe("wallCaption", () => {
     expect(wallCaption({ shown: "" }, 0, 0)).toContain("0 percent");
   });
 });
+
+describe("the narrowest phone", () => {
+  // 320pt wide, less 20pt of page padding on each side. It was 28 columns,
+  // one short of a five-letter word, and the wall revealed nothing at all.
+  const grid = wallGrid({ width: 280, height: 420 });
+
+  it("still has room for every word in the pool", () => {
+    for (const message of MOTTOS) {
+      const wall = pixelWall({ cols: grid.cols, rows: grid.rows, pct: 1, message });
+      expect(wall.shown, message).toBe(message);
+    }
+  });
+
+  it("fills the width exactly, with cells barely smaller than usual", () => {
+    expect(grid.cols * grid.cell + (grid.cols - 1) * grid.gap).toBeCloseTo(280);
+    expect(grid.cell).toBeGreaterThan(7);
+  });
+
+  it("leaves a box too small for a message alone", () => {
+    expect(wallGrid({ width: 120, height: 120 }).cols).toBe(12);
+  });
+});

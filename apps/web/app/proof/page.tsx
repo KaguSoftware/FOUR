@@ -1,4 +1,5 @@
 import { requireStatus } from "@/lib/system";
+import { HintNote } from "@/app/components/hint-note";
 import { BackLink } from "@/app/components/nav-link";
 import { Wordmark } from "@/app/components/wordmark";
 import { monthMotto, monthUptime } from "@four/core";
@@ -38,6 +39,12 @@ export default async function ProofPage() {
           {month.up}/{month.total}
         </p>
       </header>
+
+      <HintNote
+        id="proof"
+        userId={status.state.user_id}
+        className="mb-4 shrink-0"
+      />
 
       {/* `min-h-0` is load-bearing: a flex child defaults to `min-height:auto`,
           which refuses to shrink below its content and would push the wall off

@@ -2,6 +2,7 @@ import { NavLink } from "./components/nav-link";
 import { requireStatus } from "@/lib/system";
 import { MILESTONE_COPY, MOOD_KIND, type Signal } from "@four/core";
 import { DayGrid } from "./components/day-grid";
+import { HintNote } from "./components/hint-note";
 import { Levers } from "./components/levers";
 import { MoodSlider } from "./components/mood-slider";
 import { Takeover } from "./components/takeover";
@@ -33,6 +34,7 @@ export default async function StatusPage() {
   if (down >= 3 && entries.length > 0) {
     return (
       <Takeover
+        userId={status.state.user_id}
         down={down}
         levers={status.levers}
         playbook={playbook}
@@ -47,14 +49,20 @@ export default async function StatusPage() {
     <main className="mx-auto w-full max-w-md px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       <header className="mb-9 flex items-baseline justify-between">
         <Wordmark />
-        <span
-          className={[
-            "text-xs font-medium tracking-wider uppercase",
-            down === 0 ? "text-ink-dim" : "text-degraded",
-          ].join(" ")}
-        >
-          {down === 0 ? "UP" : "DEGRADED"}
-        </span>
+        <div className="-my-3 flex items-baseline gap-2">
+          <NavLink href="/how-it-works" className="min-w-11 justify-center">
+            <span aria-hidden="true">?</span>
+            <span className="sr-only">How four works</span>
+          </NavLink>
+          <span
+            className={[
+              "text-xs font-medium tracking-wider uppercase",
+              down === 0 ? "text-ink-dim" : "text-degraded",
+            ].join(" ")}
+          >
+            {down === 0 ? "UP" : "DEGRADED"}
+          </span>
+        </div>
       </header>
 
       {/* The hero. A 30-day window degrades gracefully — three missed days
@@ -113,6 +121,12 @@ export default async function StatusPage() {
       {/* The levers sit in the optical centre of the remaining space: this is
           the thing you open the app to press. */}
       <section className="mb-4 flex flex-col justify-center">
+        <HintNote
+          id="outage"
+          userId={status.state.user_id}
+          down={down}
+          className="mb-3"
+        />
         <Levers
           levers={status.levers}
           playbook={playbook}
@@ -129,6 +143,12 @@ export default async function StatusPage() {
       {/* Below the levers, always. Logging is what this screen is for, and a
           question placed above the buttons would be a toll gate on it. */}
       <section className="mt-10">
+        <HintNote
+          id="mood"
+          userId={status.state.user_id}
+          down={down}
+          className="mb-4"
+        />
         <MoodSlider initial={todaysMood(status.signals, today)} />
       </section>
 

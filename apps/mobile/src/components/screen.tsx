@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { ScrollView, View, type ScrollViewProps } from "react-native";
+import { Pressable, ScrollView, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Logo } from "./ui";
@@ -38,6 +38,7 @@ export function Screen({
   underHeader = false,
   scrollRef,
   scrollEnabled = true,
+  onPressAway,
 }: {
   children: ReactNode;
   /** Sits on the wordmark's baseline — the up/degraded label on Status. */
@@ -46,16 +47,23 @@ export function Screen({
   /** Off for surfaces that own their whole header, like the takeover. */
   wordmark?: boolean;
   /**
-   * For a screen that has to drive or measure its own scroll — the tour
-   * scrolls its spotlight targets into view and needs the handle.
+   * For a screen that has to drive or measure its own scroll — the spotlight
+   * scrolls its targets into view and needs the handle.
    */
   scrollRef?: RefObject<ScrollView | null>;
   /**
-   * Off while the tour is up: the tour owns the offset (so a ref it writes is
+   * Off while the spotlight is up: it owns the offset (so a ref it writes is
    * the truth without a scroll listener), and a disabled ScrollView also
    * stops pull-to-refresh from firing under a scrim.
    */
   scrollEnabled?: boolean;
+  /**
+   * A tap on anything that does not handle it. Edit mode ends this way.
+   *
+   * Pass it always or never: it decides whether the content is wrapped, and
+   * toggling that would remount the whole screen.
+   */
+  onPressAway?: () => void;
   /**
    * For a screen pushed onto a native stack that shows a header.
    *
@@ -68,6 +76,26 @@ export function Screen({
 }) {
   const insets = useSafeAreaInsets();
 
+  const content = (
+    <>
+      {wordmark && !underHeader && (
+        <View
+          style={{
+            flexDirection: "row",
+            // The logo is an image — no baseline to align, so centre.
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: space[8],
+          }}
+        >
+          <Logo width={40} />
+          {headerRight}
+        </View>
+      )}
+      {children}
+    </>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
       <ScrollView
@@ -76,6 +104,7 @@ export function Screen({
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{
+          flexGrow: 1,
           paddingTop: underHeader ? space[5] : insets.top + space[4],
           paddingHorizontal: space[5],
           // The system inset AND the bar. `insets.bottom` alone clears the
@@ -85,21 +114,19 @@ export function Screen({
         refreshControl={refreshControl}
         keyboardShouldPersistTaps="handled"
       >
-        {wordmark && !underHeader && (
-          <View
-            style={{
-              flexDirection: "row",
-              // The logo is an image — no baseline to align, so centre.
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: space[8],
-            }}
+        {onPressAway ? (
+          // `accessible={false}`, or the whole screen becomes one element to a
+          // screen reader.
+          <Pressable
+            accessible={false}
+            onPress={onPressAway}
+            style={{ flexGrow: 1 }}
           >
-            <Logo width={40} />
-            {headerRight}
-          </View>
+            {content}
+          </Pressable>
+        ) : (
+          content
         )}
-        {children}
       </ScrollView>
 
       {/* Painted after the ScrollView so it sits above it. Exactly the inset —

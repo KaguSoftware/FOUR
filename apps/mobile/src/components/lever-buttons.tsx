@@ -1,19 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
   Easing,
   FadeIn,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
+  withSequence,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { MAX_LEVERS } from "@four/core";
+import { Button } from "./button";
 import { androidMetrics } from "./ui";
 import { committed, nudged, pickedUp } from "@/lib/haptics";
 import { pressFill, pressFillFlat, ripple } from "@/lib/press";
+import { useReduceMotion } from "@/lib/reduce-motion";
 import { color, radius, size, LEVER_HEIGHT, TAP } from "@/theme";
 import type { LeverRow } from "@/lib/status";
 
@@ -26,9 +38,24 @@ import type { LeverRow } from "@/lib/status";
  *
  * **One tap logs the day.** No confirmation, no toast, no extra screen. The
  * detail sheet is optional and always has been. Any pattern that adds a step
- * has raised the bar this product exists to keep low. Reordering is behind a
- * long press for exactly that reason — a tap must never become ambiguous about
- * whether it logged.
+ * has raised the bar this product exists to keep low. Everything else is behind
+ * a long press for exactly that reason — a tap must never become ambiguous
+ * about whether it logged.
+ *
+ * **Holding any lever enters edit mode**, the way a phone's home screen does:
+ * every lever wobbles and carries a "+" for its activities, dragging reorders,
+ * and the trash archives. The hold that enters it is the same hold that starts
+ * a drag, so keeping the finger down simply carries on. Three rules keep the
+ * mode from touching the logging path:
+ *
+ *   - Entering never logs. `editing` is set on the hold, before the finger
+ *     lifts, and a press while it is set does nothing.
+ *   - **A tap on a lever's body in edit mode does nothing**, rather than
+ *     exiting. Exiting would make the NEXT tap log, and two identical taps
+ *     with different meanings is the ambiguity this file exists to avoid.
+ *     "done" and a tap outside are the ways out, as on a home screen.
+ *   - The mode is controlled by the screen, because tapping outside, Android's
+ *     Back and the app going away all have to end it.
  *
  * **The layout is a fixed two-column grid.** It used to flex, with a lone lever
  * or the third of three stretching to full width to avoid an empty cell. That
@@ -78,6 +105,19 @@ function collapse(values: { currentHeight: number; currentWidth: number }) {
   };
 }
 
+/**
+ * The wobble: how far, and how long one swing takes.
+ *
+ * Each slot swings at its own pace from its own starting angle, so no two
+ * levers ever fall into step. In step it reads as the whole grid rocking.
+ */
+const WOBBLE_DEG = 1.4;
+const WOBBLE_MS = [132, 151, 141, 163];
+const WOBBLE_FROM = [-1, 0.5, 1, -0.4];
+
+/** The "+" as drawn. Its touch target is `TAP`, inside the lever. */
+const BADGE = 22;
+
 /** Where slot `i` sits, in a two-column grid of `height`-tall cells. */
 const slotAt = (i: number, cellW: number, height: number) => ({
   x: (i % 2) * (cellW + GAP),
@@ -91,6 +131,11 @@ export function LeverButtons({
   onAdd,
   onReorder,
   onArchive,
+  editing = false,
+  onEditingChange,
+  onAddActivity,
+  onDragChange,
+  badgeRef,
   compact = false,
 }: {
   levers: LeverRow[];
@@ -102,10 +147,25 @@ export function LeverButtons({
   onReorder?: (ids: string[]) => void;
   /** Dropping on the trash. Archives — the product never deletes a lever. */
   onArchive?: (lever: LeverRow) => void;
+  editing?: boolean;
+  /** Omitted where there is nothing to edit. Enables the hold. */
+  onEditingChange?: (editing: boolean) => void;
+  /** The "+" on a lever. */
+  onAddActivity?: (lever: LeverRow) => void;
+  /** A lever was picked up or put down. */
+  onDragChange?: (dragging: boolean) => void;
+  /** The first lever's "+", for the tutorial to point at. */
+  badgeRef?: RefObject<View | null>;
   compact?: boolean;
 }) {
   const canAdd = onAdd && levers.length < MAX_LEVERS;
+  // With one lever there is no order and the last one cannot be archived, but
+  // holding it still enters edit mode, where its "+" is.
   const draggable = !!onReorder && levers.length > 1;
+  const holdable = !!onEditingChange;
+  /** "done" takes the slot the add button had, if there is one. */
+  const doneInSlot = editing && levers.length < MAX_LEVERS;
+  const doneBelow = editing && !doneInSlot;
 
   const [width, setWidth] = useState(0);
   // The order being shown right now. Non-null only while a drag is in flight
@@ -146,14 +206,28 @@ export function LeverButtons({
 
   // Includes the add button — it occupies a slot, so it decides how tall the
   // grid is. Getting this wrong puts the trash zone's top edge inside the grid.
-  const cells = shown.length + (canAdd ? 1 : 0);
+  const cells = shown.length + (canAdd || doneInSlot ? 1 : 0);
   const rows = Math.max(1, Math.ceil(cells / 2));
   const gridH = rows * height + (rows - 1) * GAP;
 
-  const pickUp = useCallback((id: string, current: LeverRow[]) => {
-    setOrder(current.map((l) => l.id));
+  const pickUp = (id: string) => {
+    onEditingChange?.(true);
+    if (!draggable) return;
+    setOrder(shown.map((l) => l.id));
     setDragging(id);
-  }, []);
+    onDragChange?.(true);
+  };
+
+  /** One place along, for a screen reader, where a drag is hard to make. */
+  const move = (id: string, by: number) => {
+    const next = shown.map((l) => l.id);
+    const from = next.indexOf(id);
+    const to = from + by;
+    if (from === -1 || to < 0 || to >= next.length) return;
+    next.splice(to, 0, next.splice(from, 1)[0]);
+    setOrder(next);
+    onReorder?.(next);
+  };
 
   const hover = useCallback((id: string, to: number) => {
     setOrder((prev) => {
@@ -167,37 +241,46 @@ export function LeverButtons({
     });
   }, []);
 
-  const drop = useCallback(
-    (lever: LeverRow, overTrash: boolean) => {
-      const final = orderRef.current;
-      setDragging(null);
+  const drop = (lever: LeverRow, overTrash: boolean) => {
+    if (!draggable) return;
+    const final = orderRef.current;
+    setDragging(null);
+    onDragChange?.(false);
 
-      if (overTrash && onArchive) {
-        setOrder(null);
-        onArchive(lever);
-        return;
-      }
-      if (!final) return;
+    if (overTrash && onArchive) {
+      setOrder(null);
+      onArchive(lever);
+      return;
+    }
+    if (!final) return;
 
-      // Only write when it actually moved. A long press that goes nowhere
-      // should not spend a round trip, and should not clear the local order.
-      const unchanged =
-        final.length === levers.length &&
-        final.every((id, i) => levers[i]?.id === id);
-      if (unchanged) {
-        setOrder(null);
-        return;
-      }
-      onReorder?.(final);
-    },
-    [levers, onArchive, onReorder],
-  );
+    // Only write when it actually moved. A long press that goes nowhere
+    // should not spend a round trip, and should not clear the local order.
+    const unchanged =
+      final.length === levers.length &&
+      final.every((id, i) => levers[i]?.id === id);
+    if (unchanged) {
+      setOrder(null);
+      return;
+    }
+    onReorder?.(final);
+  };
 
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <View style={{ height: gridH }}>
+      {/* Above the footer, so a lever dragged onto the trash covers it rather
+          than sliding underneath its label. */}
+      <View style={{ height: gridH, zIndex: 1 }}>
         {cellW > 0 &&
-          shown.map((lever, i) => (
+          // **Mapped over `levers`, not `shown`, and that is load-bearing.** The
+          // order on screen is the SLOT each one is given; the order they are
+          // rendered in stays put for the length of a drag. Rendering them in
+          // the dragged order moved the lifted view among its siblings on the
+          // first swap, which takes it out from under the finger and ends the
+          // gesture there — so a lever could only ever travel one place.
+          levers.map((lever) => {
+            const i = shown.indexOf(lever);
+            return (
             <LeverCell
               key={lever.id}
               lever={lever}
@@ -208,20 +291,47 @@ export function LeverButtons({
               slotCount={shown.length}
               compact={compact}
               done={todayLevers.includes(lever.key)}
+              index={i}
+              holdable={holdable}
               draggable={draggable}
+              editing={editing}
               isDragging={dragging === lever.id}
               onPress={() => onPress(lever)}
-              onPickUp={() => pickUp(lever.id, shown)}
+              onPickUp={() => pickUp(lever.id)}
               onHover={(to) => hover(lever.id, to)}
               onDrop={(overTrash) => drop(lever, overTrash)}
+              onEdit={holdable ? () => onEditingChange(true) : undefined}
+              onMove={draggable ? (by) => move(lever.id, by) : undefined}
+              onArchive={
+                draggable && onArchive ? () => onArchive(lever) : undefined
+              }
+              onAddActivity={
+                onAddActivity ? () => onAddActivity(lever) : undefined
+              }
+              badgeRef={i === 0 ? badgeRef : undefined}
             />
-          ))}
+            );
+          })}
+
+        {doneInSlot && cellW > 0 && (
+          <View
+            style={{
+              position: "absolute",
+              width: cellW,
+              left: slotAt(shown.length, cellW, height).x,
+              top:
+                slotAt(shown.length, cellW, height).y + (height - TAP) / 2,
+            }}
+          >
+            <Button title="done" onPress={() => onEditingChange?.(false)} />
+          </View>
+        )}
 
         {/* Adding is offered where you notice it is missing — while looking at
             the buttons. Settings still has the full manager; this is only the
             one action people want from here. Deliberately quieter than a lever:
             it is not a thing you press to keep the day up. */}
-        {canAdd && cellW > 0 && (
+        {canAdd && !editing && cellW > 0 && (
           <View
             style={{
               position: "absolute",
@@ -262,10 +372,27 @@ export function LeverButtons({
         )}
       </View>
 
-      {onArchive && draggable && <Trash visible={dragging !== null} />}
+      {/* With four levers there is no free slot, so "done" sits where the
+          trash appears and steps aside for it. The space is held for as long
+          as edit mode lasts: a row that came and went with every drag would
+          move everything under it each time. */}
+      <View
+        style={doneBelow ? { minHeight: TRASH_TOP + TRASH_H } : undefined}
+      >
+        {onArchive && draggable && <Trash visible={dragging !== null} />}
+        {doneBelow && dragging === null && (
+          <View
+            style={{ position: "absolute", left: 0, right: 0, top: TRASH_TOP }}
+          >
+            <Button title="done" onPress={() => onEditingChange?.(false)} />
+          </View>
+        )}
+      </View>
     </View>
   );
 }
+
+const bar = { position: "absolute", backgroundColor: color.bg } as const;
 
 /** How far below the grid the trash sits, and how tall it is. */
 const TRASH_TOP = 16;
@@ -280,12 +407,20 @@ function LeverCell({
   slotCount,
   compact,
   done,
+  index,
+  holdable,
   draggable,
+  editing,
   isDragging,
   onPress,
   onPickUp,
   onHover,
   onDrop,
+  onEdit,
+  onMove,
+  onArchive,
+  onAddActivity,
+  badgeRef,
 }: {
   lever: LeverRow;
   slot: { x: number; y: number };
@@ -295,13 +430,22 @@ function LeverCell({
   slotCount: number;
   compact: boolean;
   done: boolean;
+  index: number;
+  holdable: boolean;
   draggable: boolean;
+  editing: boolean;
   isDragging: boolean;
   onPress: () => void;
   onPickUp: () => void;
   onHover: (to: number) => void;
   onDrop: (overTrash: boolean) => void;
+  onEdit?: () => void;
+  onMove?: (by: number) => void;
+  onArchive?: () => void;
+  onAddActivity?: () => void;
+  badgeRef?: RefObject<View | null>;
 }) {
+  const reduce = useReduceMotion();
   const dx = useSharedValue(0);
   const dy = useSharedValue(0);
   const held = useSharedValue(0);
@@ -327,8 +471,45 @@ function LeverCell({
   // Callbacks change identity on every parent render, which happens on every
   // slot swap. Reading them through a ref keeps the gesture below stable, so
   // it is never rebuilt mid-drag.
+  //
+  // **The ref is read on the JS side, inside these three functions, and never
+  // from a worklet.** A worklet gets a COPY of what it closes over, taken when
+  // the gesture is built, so `handlers.current` in there is whatever it was on
+  // the first render: the second drag of a session started from the order
+  // before the first one, and put it back.
   const handlers = useRef({ onPickUp, onHover, onDrop });
   handlers.current = { onPickUp, onHover, onDrop };
+  const pickUpJS = useCallback(() => handlers.current.onPickUp(), []);
+  const hoverJS = useCallback((to: number) => handlers.current.onHover(to), []);
+  const dropJS = useCallback(
+    (overTrash: boolean) => handlers.current.onDrop(overTrash),
+    [],
+  );
+
+  // The wobble. Not while this one is in hand, which should sit still under
+  // the finger, and never under reduce-motion, where an outline says it.
+  const tilt = useSharedValue(0);
+  const wobbling = editing && !isDragging && !reduce;
+  useEffect(() => {
+    if (!wobbling) {
+      cancelAnimation(tilt);
+      tilt.value = withTiming(0, { duration: 90 });
+      return;
+    }
+    const swing = {
+      duration: WOBBLE_MS[index % WOBBLE_MS.length],
+      easing: Easing.inOut(Easing.sin),
+    };
+    tilt.value = WOBBLE_FROM[index % WOBBLE_FROM.length];
+    tilt.value = withRepeat(
+      withSequence(withTiming(1, swing), withTiming(-1, swing)),
+      -1,
+    );
+    return () => cancelAnimation(tilt);
+    // `index` changes as levers are reordered, and restarting the swing then
+    // is a visible hitch for nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wobbling, tilt]);
 
   const pan = useMemo(
     () =>
@@ -337,15 +518,17 @@ function LeverCell({
         // platform's own long-press threshold, so this is not a new gesture to
         // learn — and it is why a mis-hold can never silently log a day.
         .activateAfterLongPress(250)
-        .enabled(draggable)
+        .enabled(holdable || draggable)
         .onStart(() => {
-          held.value = withTiming(1, { duration: 120 });
-          lastSlot.value = -1;
           runOnJS(setLifted)(true);
           runOnJS(pickUpFeedback)();
-          runOnJS(handlers.current.onPickUp)();
+          runOnJS(pickUpJS)();
+          if (!draggable) return;
+          held.value = withTiming(1, { duration: 120 });
+          lastSlot.value = -1;
         })
         .onUpdate((e) => {
+          if (!draggable) return;
           dx.value = e.translationX;
           dy.value = e.translationY;
 
@@ -361,20 +544,26 @@ function LeverCell({
           // running this on the UI thread is meant to avoid.
           if (to !== lastSlot.value) {
             lastSlot.value = to;
-            runOnJS(handlers.current.onHover)(to);
+            runOnJS(hoverJS)(to);
           }
         })
-        .onEnd(() => {
+        .onEnd((_e, finished) => {
+          // Interrupted by the system is not a decision to archive.
           const overTrash =
+            finished &&
             baseY.value + dy.value + height / 2 > gridH + TRASH_TOP;
           held.value = withTiming(0, { duration: 120 });
           dx.value = withSpring(0, SPRING);
           dy.value = withSpring(0, SPRING);
           runOnJS(setLifted)(false);
-          runOnJS(handlers.current.onDrop)(overTrash);
+          runOnJS(dropJS)(overTrash);
         }),
     [
+      holdable,
       draggable,
+      pickUpJS,
+      hoverJS,
+      dropJS,
       width,
       height,
       gridH,
@@ -395,10 +584,36 @@ function LeverCell({
       { translateX: dx.value },
       { translateY: dy.value },
       { scale: 1 + held.value * 0.04 },
+      { rotate: `${tilt.value * WOBBLE_DEG}deg` },
     ],
     // The dragged cell has to sit over its neighbours, and over the trash.
     zIndex: held.value > 0 ? 10 : 0,
   }));
+
+  // What a hold and a drag do, for someone who cannot see where to drag.
+  // Offered whether or not edit mode is on: the mode is a visual state, and
+  // making it a precondition here would be a step that says nothing.
+  const actions = [
+    onEdit && !editing && { name: "edit", label: "edit levers", run: onEdit },
+    onAddActivity && {
+      name: "activity",
+      label: "add activity",
+      run: onAddActivity,
+    },
+    onMove &&
+      index > 0 && {
+        name: "earlier",
+        label: "move earlier",
+        run: () => onMove(-1),
+      },
+    onMove &&
+      index < slotCount - 1 && {
+        name: "later",
+        label: "move later",
+        run: () => onMove(1),
+      },
+    onArchive && { name: "archive", label: "archive", run: onArchive },
+  ].filter((a) => !!a);
 
   return (
     <GestureDetector gesture={pan}>
@@ -416,12 +631,21 @@ function LeverCell({
           accessibilityRole="button"
           accessibilityState={{ selected: done }}
           accessibilityLabel={
-            done
-              ? `${lever.label}, logged today. Opens what else you did, or remove it`
-              : `Log ${lever.label}`
+            editing
+              ? lever.label
+              : done
+                ? `${lever.label}, logged today. Opens what you did, or remove it`
+                : `Log ${lever.label}`
           }
           accessibilityHint={
-            draggable ? "Touch and hold to reorder or archive" : undefined
+            holdable && !editing ? "Touch and hold to edit levers" : undefined
+          }
+          accessibilityActions={actions.map(({ name, label }) => ({
+            name,
+            label,
+          }))}
+          onAccessibilityAction={(e) =>
+            actions.find((a) => a.name === e.nativeEvent.actionName)?.run()
           }
           // **A logged lever is still tappable**, and that is the whole undo
           // story. It used to be disabled, with a separate undo control sitting
@@ -432,6 +656,7 @@ function LeverCell({
           // the day back. Only a drag in progress disables it.
           disabled={lifted}
           onPress={() => {
+            if (editing) return;
             // One crisp impact. Confirmation that the tap landed, not a
             // celebration — the register forbids that.
             tapFeedback();
@@ -440,18 +665,25 @@ function LeverCell({
           // `foreground: true` matters most here: this cell is absolutely
           // positioned inside an `Animated.View` and carries its own fill, so
           // a background ripple would be painted underneath it and never seen.
-          android_ripple={lifted ? undefined : ripple()}
+          android_ripple={lifted || editing ? undefined : ripple()}
           style={({ pressed }) => ({
             flex: 1,
             borderRadius: radius.md,
-            borderWidth: 1,
+            // Reduce-motion's stand-in for the wobble: the same state, drawn
+            // instead of moved.
+            borderWidth: editing && reduce ? 2 : 1,
             alignItems: "center",
             justifyContent: "center",
             paddingHorizontal: 12,
-            borderColor: done ? color.line : color.lineHi,
+            borderColor:
+              editing && reduce
+                ? color.inkDim
+                : done
+                  ? color.line
+                  : color.lineHi,
             backgroundColor: done
               ? color.surface
-              : pressFill(color.surfaceHi, color.line, pressed),
+              : pressFill(color.surfaceHi, color.line, pressed && !editing),
           })}
         >
           <Text
@@ -468,6 +700,47 @@ function LeverCell({
             {done ? `${lever.label} ✓` : lever.label}
           </Text>
         </Pressable>
+
+        {/* The target is inside the lever rather than centred on the corner it
+            is drawn at: Android delivers no touches outside a parent's bounds,
+            and the body of the lever is inert in edit mode anyway. */}
+        {editing && onAddActivity && !lifted && (
+          <Animated.View
+            entering={reduce ? undefined : FadeIn.duration(140)}
+            style={{ position: "absolute", top: 0, right: 0 }}
+          >
+            <Pressable
+              ref={badgeRef}
+              accessibilityRole="button"
+              accessibilityLabel={`Add an activity to ${lever.label}`}
+              onPress={onAddActivity}
+              style={({ pressed }) => ({
+                width: TAP,
+                height: TAP,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <View
+                style={{
+                  position: "absolute",
+                  top: -6,
+                  right: -6,
+                  width: BADGE,
+                  height: BADGE,
+                  borderRadius: BADGE / 2,
+                  backgroundColor: color.ink,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {/* Two bars, not a "+" glyph: a font's plus sits on its own
+                    maths axis and is never quite centred in a circle. */}
+                <View style={{ ...bar, width: 10, height: 2 }} />
+                <View style={{ ...bar, width: 2, height: 10 }} />
+              </View>
+            </Pressable>
+          </Animated.View>
+        )}
       </Animated.View>
     </GestureDetector>
   );

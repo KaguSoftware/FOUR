@@ -24,7 +24,7 @@ export async function exportData(userId: string): Promise<ExportResult> {
     return { ok: false, reason: "Sharing is not available on this device." };
   }
 
-  const [state, levers, entries, playbook, signals] = await Promise.all([
+  const [state, levers, entries, playbook, signals, outages] = await Promise.all([
     supabase.from("system_state").select("*").eq("user_id", userId).maybeSingle(),
     supabase.from("levers").select("*").eq("user_id", userId).order("position"),
     supabase
@@ -35,12 +35,21 @@ export async function exportData(userId: string): Promise<ExportResult> {
     supabase.from("playbook").select("*").eq("user_id", userId),
     supabase
       .from("signals")
-      .select("observed_on, kind, value, amount, note")
+      // `detail`, not `note`: no migration has ever created `signals.note`, so
+      // asking for it failed this read — and with it every export.
+      .select("observed_on, kind, value, amount, detail")
       .eq("user_id", userId)
       .order("observed_on"),
+    // Only what the user wrote. The outages themselves re-derive from entries.
+    supabase
+      .from("outages")
+      .select("started_on, note")
+      .eq("user_id", userId)
+      .not("note", "is", null)
+      .order("started_on"),
   ]);
 
-  const failed = [state, levers, entries, playbook, signals].find(
+  const failed = [state, levers, entries, playbook, signals, outages].find(
     (r) => r.error,
   );
   if (failed?.error) {
@@ -59,6 +68,7 @@ export async function exportData(userId: string): Promise<ExportResult> {
     entries: entries.data ?? [],
     playbook: playbook.data ?? [],
     signals: signals.data ?? [],
+    outage_notes: outages.data ?? [],
   };
 
   try {

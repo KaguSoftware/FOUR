@@ -119,6 +119,56 @@ export const today = () => logicalDateLocal(new Date(), boundaryHour);
 
 export type Status = Awaited<ReturnType<typeof loadStatus>>;
 
+/** The rows every figure is derived from, wherever they came from. */
+export type StatusRows = {
+  today: string;
+  entries: LoggedEntry[];
+  /** Archived ones included. */
+  levers: LeverRow[];
+  playbook: PlaybookItem[];
+  signals: Signal[];
+  actions: Action[];
+  /** Outage start date to the note written on it. */
+  outageNotes: Record<string, string>;
+};
+
+/**
+ * Everything on screen that is computed rather than stored.
+ *
+ * Separate from `loadStatus` so the tutorials can run the real screens on
+ * made-up rows through the same derivation. A second copy of this for the
+ * practice data would be a second answer to "how many days have I been up".
+ */
+export function deriveStatus(rows: StatusRows) {
+  const { today: now, entries, levers: allLevers } = rows;
+  const { runs, outages } = deriveIntervals(entries, now);
+  return {
+    today: now,
+    entries,
+    levers: allLevers.filter((l) => !l.archived),
+    playbook: rows.playbook,
+    signals: rows.signals,
+    actions: rows.actions,
+    outageNotes: rows.outageNotes,
+    /** For the grid: who existed when, archived included. */
+    leverSpans: leverSpans(allLevers),
+    /** For the day sheet: what each lever was CALLED, archived included. */
+    leverLabels: leverLabels(allLevers),
+    todayLevers: entries
+      .filter((e) => e.logged_for === now)
+      .map((e) => e.lever),
+    uptime: uptimeWindow(entries, now),
+    run: currentRun(entries, now),
+    down: downDays(entries, now),
+    runs,
+    outages,
+    allTime: allTime(entries, now),
+    lastRun: lastCompletedRun(entries, now),
+  };
+}
+
+export type DerivedStatus = ReturnType<typeof deriveStatus>;
+
 export async function loadStatus() {
   const {
     data: { user },
@@ -135,6 +185,7 @@ export async function loadStatus() {
     milestoneRes,
     signalRes,
     actionRes,
+    outageRes,
   ] = await Promise.all([
       supabase
         .from("system_state")
@@ -205,6 +256,13 @@ export async function loadStatus() {
         .select("logged_for, lever, label, position")
         .eq("user_id", user.id)
         .order("position", { ascending: true }),
+      // Notes only. Outages themselves are derived from the gaps in `entries`
+      // — this table holds the one thing about an outage that cannot be.
+      supabase
+        .from("outages")
+        .select("started_on, note")
+        .eq("user_id", user.id)
+        .not("note", "is", null),
     ]);
 
   const row = (stateRes.data ?? {}) as Record<string, unknown>;
@@ -233,38 +291,30 @@ export async function loadStatus() {
   // falling back to `entries.detail` in the sheet.
   const actions = (actionRes.data ?? []) as unknown as Action[];
   const allLevers = (leverRes.data ?? []) as LeverRow[];
-  const levers = allLevers.filter((l) => !l.archived);
   const playbook = (playbookRes.data ?? []) as PlaybookItem[];
-  const { runs, outages } = deriveIntervals(entries, now);
+  const outageNotes = Object.fromEntries(
+    ((outageRes.data ?? []) as { started_on: string; note: string }[]).map(
+      (o) => [o.started_on, o.note],
+    ),
+  );
 
   const milestone = milestoneRes.data as
     | { kind: string; first_hit_on: string }
     | null;
 
   return {
+    ...deriveStatus({
+      today: now,
+      entries,
+      levers: allLevers,
+      playbook,
+      signals,
+      actions,
+      outageNotes,
+    }),
     user,
     state,
-    today: now,
     slammed: state.slammed_until !== null && state.slammed_until >= now,
-    entries,
-    levers,
-    playbook,
-    signals,
-    actions,
-    /** For the grid: who existed when, archived included. */
-    leverSpans: leverSpans(allLevers),
-    /** For the day sheet: what each lever was CALLED, archived included. */
-    leverLabels: leverLabels(allLevers),
-    todayLevers: entries
-      .filter((e) => e.logged_for === now)
-      .map((e) => e.lever),
-    uptime: uptimeWindow(entries, now),
-    run: currentRun(entries, now),
-    down: downDays(entries, now),
-    runs,
-    outages,
-    allTime: allTime(entries, now),
-    lastRun: lastCompletedRun(entries, now),
     // Live on screen for 24h after it first landed, then it is history.
     liveMilestone:
       milestone && milestone.first_hit_on >= now ? milestone.kind : null,

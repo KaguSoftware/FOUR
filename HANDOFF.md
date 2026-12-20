@@ -82,7 +82,7 @@ As of **2026-07-28** it is becoming a real mobile product: multi-user accounts, 
 | Alerts | **Native push only.** Telegram retired after transition |
 | Daily reminder | **Silent by default**, opt-in toggle in Settings |
 | v1 scope | Core + history **+ `/proof`** |
-| Onboarding | **Two steps, plain words (2026-08-06):** the rule + 1–4 levers, then ONE notifications step. No ops jargon before the app is seen — the tour teaches on the live screens |
+| Onboarding | **Two steps, plain words (2026-08-06):** the rule + **2–4 levers (two are required, owner 2026-12-20)**, then ONE notifications step. No ops jargon before the app is seen; the first-open tutorial teaches right after |
 | Repo | **Monorepo**, shared derivation core |
 | Auth | Email 6-digit code · Sign in with Apple · Google · email + password |
 | Widget | **After launch (v1.1+)** |
@@ -600,7 +600,56 @@ manager or backup drive — see *Gotchas*.
   levers + notifications screens over Metro during the earlier passes; **the
   final SlotGrid assembly, the TimeRow, and the tour skip are unseen.**
 
+- **Setup needs two levers, 2026-12-20 (owner).** Both clients show two slots
+  and refuse to continue with fewer; the web action checks it too. The number
+  and the words are `MIN_START_LEVERS` / `START_LEVERS_*` in
+  `packages/core/grid.ts`. This reverses the 2026-08-06 "one slot, one is
+  enough" shape. It is a SETUP rule only: any one lever still makes a day up,
+  accounts that already have one lever are untouched, and archiving down to one
+  still works.
+- **The tutorial round, 2026-12-20.** The one long first-run tour is gone.
+  Everything above about `tour.tsx`, `lib/tour.ts`, `TourOverlay` and
+  `requestTour` describes code that no longer exists. Three layers replace it:
+  **(1) First open:** three beats on a PRACTICE COPY (`/practice`), nothing
+  logged. **(2) Full tutorial:** eight parts on the same copy, from the
+  dashboard's corner button or Settings → About. **(3) Hints:** one card each
+  on the real app — mood on day 2, edit mode from day 3, History and Proof on
+  first visit, two days down, and the recovery screen. At most one per open.
+  Seen records are `guide.v2.<userId>` in AsyncStorage; the old `tour.v1` stamp
+  is read as the first-run date, so existing installs skip the introduction.
+  **Edit mode** replaces "long press starts a drag": hold a lever and all of
+  them wobble, with "+" for activities, drag to reorder, trash to archive. A
+  tap on a lever's body does nothing in it, on purpose.
+  Owner decisions taken that day: **one tap now logs on mobile** (the first tap
+  used to open the log sheet and record nothing until a second one);
+  **outage notes are writable on mobile** (tap an outage in History, stored in
+  `outages.note`, no migration needed); the alert ladder is unchanged and the
+  tutorial says "the first notification" rather than "the only one".
+  Web gets the same sentences as in-place notes and a `/how-it-works` page with
+  stills, and no spotlight.
+  Found and fixed on the way: a lever drag died at its first swap and a second
+  drag started from a stale order; `exportData` asked for `signals.note`, a
+  column that has never existed, so every export failed; the pixel wall was 28
+  columns on a 320pt phone, one word-width short, and revealed no message.
+  Verified: **337 core tests, tsc ×3, both lints, contrast (13 new pairs), both
+  native bundles export, the web app builds,** and every step and gesture was
+  driven in a browser build of the mobile app against a fake database, at
+  390pt and 320pt, with and without reduce-motion. **Not on hardware.**
+
 **Written but NOT verified end-to-end:**
+
+- **The 2026-12-20 tutorial round is untested on hardware.** In rough order of
+  how likely each is to be wrong:
+  1. **The spotlight's position under Android edge-to-edge.** Same
+     `measureInWindow` arithmetic as before and still unproven there. A ring
+     sitting ~24–48dp off its target is this.
+  2. **Hold, wobble, drag.** That the hold never logs, that the drag survives
+     several swaps, and that the scroll view does not steal it.
+  3. **The "+" target**, which is the lever's top-right 48pt, not the disc.
+  4. **The day clock**: day 2 and day 3 hints need a device date change or
+     an edited `guide.v2` record to see.
+  5. **VoiceOver / TalkBack**: the announcement per card, and the lever
+     actions (edit levers, add activity, move earlier / later, archive).
 
 - **Vercel cron has never run.** The route works locally; the schedule is unproven.
 - **Push has never been delivered to a device.** Needs a development build; `expo-notifications` cannot issue a token without an EAS `projectId` and remote push does not work in Expo Go.
@@ -940,7 +989,7 @@ real; it is a mitigation, not a fix.
 | `apps/mobile/src/components/tour.tsx` | The first-run tour — a seven-step spotlight across Home → History → Proof → Home (replaced the 7-page manual, 2026-08-04). Owns the steps, the scrim-with-a-hole, the "tap one" pill, the breathing ring and the sample `PROOF` wall. Each screen mounts `<TourOverlay screen=…>` with its own refs. |
 | `apps/mobile/src/lib/tour.ts` | The seen-once device flag (AsyncStorage, keyed per user, fails toward "seen", key `tour.v1`), `tourRequest`/`requestTour()` (About asking for a replay) and `tourStep` — the cross-screen step index every overlay reads. |
 | `apps/web/lib/system.ts` | Loads status in one pass; `requireStatus()` is the auth + onboarding gate every page uses. |
-| `apps/web/app/onboarding/` | First run: the rule, 1–4 levers. The only screen that may not call `requireStatus()`. |
+| `apps/web/app/onboarding/` | First run: the rule, 2–4 levers. The only screen that may not call `requireStatus()`. |
 | `apps/web/app/page.tsx` | Status dashboard; routes to the takeover when down ≥3 days with history. |
 | `apps/web/app/components/takeover.tsx` | Re-entry screen. The most important UI in the product. |
 | `apps/web/app/components/day-grid.tsx` | The signature component — the lightness ramp, driven by `core/grid.ts`. Exports `DayGrid` (Home's trailing 30, 10×3) and `MonthStack` (History's calendar months). Server-side: builds the cells and hands the client only the days on screen. |
@@ -1137,7 +1186,7 @@ real; it is a mitigation, not a fix.
 | Area | What ships now | Intended full shape | Grows in |
 | --- | --- | --- | --- |
 | Levers | Fully user-defined on web: table, CRUD actions, Settings manager, 1–4 layout | Same on mobile | Done on web |
-| Onboarding | Web: one screen (rule + 1–4 levers). Mobile: **two steps in plain words** (levers, then one notifications screen) — reworked 2026-08-06 after owner feedback that the old three-step flow confused new users | Unchanged — this IS the intended shape | Done both, 2026-08-06 |
+| Onboarding | Web: one screen (rule + 2–4 levers). Mobile: **two steps in plain words** (levers, then one notifications screen) — reworked 2026-08-06 after owner feedback that the old three-step flow confused new users | Unchanged — this IS the intended shape | Done both, 2026-08-06 |
 | Auth | Email + password, explicit create-account, magic link | Apple · Google · 6-digit code | With mobile |
 | Day grid | Lightness ramp, generated per lever count | Unchanged; steps grow with user-defined levers | Done |
 | Proof | **The pixel wall** — cells lit to `days up ÷ days in month`, unlit ones spelling `KEEP GOING`. The trend charts, both 1–5 scales and the journal were deleted 2026-08-03 | Unchanged — this IS the intended shape | Both done 2026-08-03 |

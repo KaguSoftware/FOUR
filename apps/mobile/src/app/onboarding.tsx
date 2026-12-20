@@ -14,6 +14,9 @@ import {
   gridRamp,
   LEVER_LABEL_MAX,
   MAX_LEVERS,
+  MIN_START_LEVERS,
+  START_LEVERS_COPY,
+  START_LEVERS_ERROR,
   uniqueLeverKey,
   validateLeverLabel,
 } from "@four/core";
@@ -27,9 +30,10 @@ import Animated, {
   LinearTransition,
 } from "react-native-reanimated";
 
+import { AlertSpecimen } from "@/components/alert-specimen";
 import { Button, TextButton } from "@/components/button";
 import { fieldTint } from "@/components/fields";
-import { androidMetrics, Body, Label, Logo } from "@/components/ui";
+import { androidMetrics, Body, Logo } from "@/components/ui";
 import { SwitchRow, TimeRow } from "@/components/settings-ui";
 import { useAndroidBack } from "@/lib/back";
 import { nudged } from "@/lib/haptics";
@@ -52,8 +56,8 @@ const DEFAULT_REMINDER = "21:00:00";
  * Redesigned 2026-08-06 after the owner called the plain-prose version
  * "looks like HTML" — the brand's squares ARE the explanation now.
  *
- * The spotlight tour teaches the app itself moments later, on the live
- * screens. The ops register ("the pager", "down") stays out of the PROSE;
+ * The first-open tutorial teaches the app itself moments later, on a practice
+ * copy of it (`app/practice.tsx`). The ops register ("the pager", "down") stays out of the PROSE;
  * the one place it appears is inside the alert specimen, because that is
  * verbatim what will arrive on the lock screen and showing it beats
  * describing it.
@@ -75,7 +79,7 @@ export default function OnboardingScreen() {
   /**
    * The one way steps change. Direction feeds the page transition (forward
    * slides in from the right, back from the left), a stale error dies with
-   * the page it described, and the advance ticks the same haptic the tour
+   * the page it described, and the advance ticks the same haptic the tutorial
    * uses.
    */
   const dirRef = useRef<1 | -1>(1);
@@ -266,17 +270,17 @@ export default function OnboardingScreen() {
         {step === 0 && (
           <>
             <Text style={heading}>
-              A day counts if you do{" "}
-              <Text style={{ fontFamily: "Inter_500Medium" }}>
-                one small thing
-              </Text>
-              .
+              four things you&apos;d like to do every day. do any{" "}
+              <Text style={{ fontFamily: "Inter_500Medium" }}>one</Text> and
+              the day counts.
             </Text>
+            <Body tone="mute" style={[prose, { marginTop: space[3] }]}>
+              {START_LEVERS_COPY}
+            </Body>
 
-            {/* The whole screen is the heading and the panel. The panel
-                assembles itself: one slot at first, the next materialising
-                as each is named — the structure says "one is enough, more if
-                you want" so no help text has to. */}
+            {/* The panel assembles itself: the two required slots at first,
+                the next materialising as they fill, so the structure says the
+                same thing the line above it does. */}
             <View style={{ marginTop: space[8] }}>
               <SlotGrid labels={labels} onChange={setLabels} />
             </View>
@@ -288,8 +292,8 @@ export default function OnboardingScreen() {
                   const check = validateLeverLabel(label);
                   if (!check.ok) return setError(check.reason);
                 }
-                if (named.length === 0) {
-                  return setError("Name at least one lever — one is enough.");
+                if (named.length < MIN_START_LEVERS) {
+                  return setError(START_LEVERS_ERROR);
                 }
                 go(1);
               }}
@@ -309,7 +313,9 @@ export default function OnboardingScreen() {
                 days going quiet, then a specimen of exactly what would land
                 on the lock screen. Shown rather than described. */}
             <QuietDays />
-            <AlertSpecimen />
+            <View style={{ marginTop: space[3] }}>
+              <AlertSpecimen days={3} />
+            </View>
 
             {/* Bare rows, no Group card: this is a first-run choice, not a
                 settings pane. The time is set right here (owner, 2026-08-06)
@@ -365,8 +371,9 @@ export default function OnboardingScreen() {
             sign-out link on a first-run screen read as clutter). The one
             user who genuinely needs it — a session whose auth row is gone,
             for whom every write fails forever (owner hit this 2026-07-30) —
-            is by definition looking at this well, because nothing is
-            written until the final tap and only writes can fail. */}
+            is by definition looking at this well on the LAST step, because
+            nothing is written until the final tap. On the levers step the
+            well only ever says what to type, so it offers no way out. */}
         {error && (
           <View
             style={{
@@ -385,11 +392,13 @@ export default function OnboardingScreen() {
             <Body tone="ink" style={{ flex: 1 }}>
               {error}
             </Body>
-            <TextButton
-              title="sign out"
-              accessibilityLabel="Sign out and start over"
-              onPress={() => supabase.auth.signOut({ scope: "local" })}
-            />
+            {step > 0 && (
+              <TextButton
+                title="sign out"
+                accessibilityLabel="Sign out and start over"
+                onPress={() => supabase.auth.signOut({ scope: "local" })}
+              />
+            )}
           </View>
         )}
         </Animated.View>
@@ -461,19 +470,18 @@ function StepCells({ step }: { step: number }) {
 /**
  * The panel that assembles itself.
  *
- * One slot at first — the entire ask. The moment it holds a character, the
- * next dashed slot materialises beside it, up to four: the dashboard's own
- * 2×2 lever grid building under the user's hands, which states "one is
- * enough, more if you want" structurally instead of in copy. A named slot
+ * Two slots at first — the entire ask (owner, 2026-12-20; it was one). The
+ * moment the last one holds a character, the next dashed slot materialises, up
+ * to four: the dashboard's own 2×2 lever grid building under the user's hands,
+ * which states "two, more if you want" structurally as well as in copy. A named slot
  * takes the real lever button's treatment (`surface-hi` fill, `line-hi`
  * edge); an empty one is a dashed outline. No examples rest in the slots —
  * the product ships the package, the user brings the goal.
  *
  * Revealed slots never retract (clearing text keeps the slot; an empty slot
  * simply never becomes a lever) — a panel that dismantles itself while you
- * type in it punishes editing. The first slot is full width; from two
- * onward they sit in the dashboard's two-column rows, an odd last slot
- * half-width like its dashboard twin. `LinearTransition` carries the
+ * type in it punishes editing. They sit in the dashboard's two-column rows, an
+ * odd last slot half-width like its dashboard twin. `LinearTransition` carries the
  * reflow, `FadeInDown` the arrivals; reduce-motion gets the grid with no
  * movement.
  */
@@ -487,7 +495,7 @@ function SlotGrid({
   const reduce = useReduceMotion();
   const inputs = useRef<(TextInput | null)[]>([]);
   const [focused, setFocused] = useState<number | null>(null);
-  const [visible, setVisible] = useState(1);
+  const [visible, setVisible] = useState(MIN_START_LEVERS);
 
   const rows: number[][] = [];
   for (let i = 0; i < visible; i += 2) {
@@ -527,7 +535,7 @@ function SlotGrid({
                   }}
                   onFocus={() => setFocused(i)}
                   onBlur={() => setFocused((f) => (f === i ? null : f))}
-                  placeholder={i === 0 ? "name it" : undefined}
+                  placeholder={i < MIN_START_LEVERS ? "name it" : undefined}
                   placeholderTextColor={color.inkMute}
                   returnKeyType={i + 1 < visible ? "next" : "done"}
                   blurOnSubmit={i + 1 >= visible}
@@ -557,9 +565,8 @@ function SlotGrid({
               </Animated.View>
             );
           })}
-          {/* An odd last slot sits half-width, like its dashboard twin —
-              except the very first, which owns the screen alone. */}
-          {row.length === 1 && visible > 1 && <View style={{ flex: 1 }} />}
+          {/* An odd last slot sits half-width, like its dashboard twin. */}
+          {row.length === 1 && <View style={{ flex: 1 }} />}
         </View>
       ))}
     </View>
@@ -605,50 +612,6 @@ function QuietDays() {
           />
         </View>
       ))}
-    </View>
-  );
-}
-
-/**
- * The alert, verbatim. A lock-screen-shaped well carrying exactly what the
- * app would send after those three quiet days — the one place the ops
- * register appears in onboarding, because this is not copy ABOUT the product,
- * it IS the product's output, quoted.
- */
-function AlertSpecimen() {
-  return (
-    <View
-      accessible
-      accessibilityLabel="A sample notification from four: down 3 days"
-      style={{
-        marginTop: space[3],
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space[4],
-        backgroundColor: color.surfaceHi,
-        borderWidth: 1,
-        borderColor: color.line,
-        borderRadius: radius.lg,
-        paddingVertical: space[4],
-        paddingHorizontal: space[4],
-      }}
-    >
-      <Logo width={26} />
-      <View style={{ flex: 1, gap: 3 }}>
-        <Label>four · now</Label>
-        <Text
-          style={{
-            ...androidMetrics,
-            fontFamily: "JetBrainsMono_400Regular",
-            fontSize: size.base,
-            lineHeight: size.base * 1.3,
-            color: color.ink,
-            fontVariant: ["tabular-nums"],
-          }}
-        >
-          DOWN 3 DAYS
-        </Text>
-      </View>
     </View>
   );
 }

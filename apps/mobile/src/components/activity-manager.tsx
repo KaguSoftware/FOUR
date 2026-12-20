@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, TextInput, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -23,9 +23,27 @@ import {
   loadActivities,
   renameActivity,
   restoreActivity,
+  type ActivityResult,
 } from "@/lib/playbook";
 import { pressFill, ripple } from "@/lib/press";
 import { color, radius, size, space, TAP } from "@/theme";
+
+/** Where one lever's activities live. */
+export type ActivityApi = {
+  load: () => Promise<{ rows: ActivityRow[]; error: string | null }>;
+  create: (label: string) => Promise<ActivityResult>;
+  rename: (id: string, label: string) => Promise<ActivityResult>;
+  remove: (id: string) => Promise<ActivityResult>;
+  restore: (id: string) => Promise<ActivityResult>;
+};
+
+const account = (userId: string, lever: string): ActivityApi => ({
+  load: () => loadActivities(userId, lever),
+  create: (label) => createActivity(userId, lever, label),
+  rename: (id, label) => renameActivity(userId, id, label),
+  remove: (id) => deleteActivity(userId, id),
+  restore: (id) => restoreActivity(userId, id),
+});
 
 /**
  * Activities for one lever — the things that have already worked.
@@ -52,6 +70,7 @@ export function ActivityManager({
   lever,
   leverLabel,
   focus,
+  api,
 }: {
   userId: string;
   lever: string;
@@ -65,7 +84,17 @@ export function ActivityManager({
    * anything had been asked for.
    */
   focus?: string;
+  /**
+   * Somewhere other than the account to read and write. The tutorial passes
+   * its sample rows, so this editor is taught without touching a real one.
+   * Memoise it: a new value reloads the list.
+   */
+  api?: ActivityApi;
 }) {
+  const io = useMemo(
+    () => api ?? account(userId, lever),
+    [api, userId, lever],
+  );
   const [rows, setRows] = useState<ActivityRow[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -86,11 +115,11 @@ export function ActivityManager({
   const notify = useNotify();
 
   const load = useCallback(async () => {
-    const res = await loadActivities(userId, lever);
+    const res = await io.load();
     // A failed read leaves what is on screen rather than blanking the list.
     if (!res.error) setRows(res.rows);
     setLoaded(true);
-  }, [userId, lever]);
+  }, [io]);
 
   useEffect(() => {
     load();
@@ -157,7 +186,7 @@ export function ActivityManager({
     const check = validateActivityLabel(next);
     if (!check.ok) return notify("Can't rename", check.reason);
 
-    run(() => renameActivity(userId, item.id, next));
+    run(() => io.rename(item.id, next));
   }
 
   function confirmDelete(item: ActivityRow) {
@@ -171,7 +200,7 @@ export function ActivityManager({
         {
           text: "Delete",
           style: "destructive",
-          onPress: () => run(() => deleteActivity(userId, item.id)),
+          onPress: () => run(() => io.remove(item.id)),
         },
       ],
     );
@@ -364,7 +393,7 @@ export function ActivityManager({
                   <InlineButton
                     label="restore"
                     accessibilityLabel={`Restore ${item.label}`}
-                    onPress={() => run(() => restoreActivity(userId, item.id))}
+                    onPress={() => run(() => io.restore(item.id))}
                   />
                 </View>
                 <Rule />
@@ -376,7 +405,7 @@ export function ActivityManager({
   );
 
   async function create() {
-    const res = await createActivity(userId, lever, adding);
+    const res = await io.create(adding);
     if (!res.ok) {
       // `full` is the cap refusing, which is not a fault and gets the ceiling
       // copy rather than a save error.

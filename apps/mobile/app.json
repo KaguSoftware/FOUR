@@ -24,14 +24,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": true,
-      "edgeToEdgeEnabled": true,
       "softwareKeyboardLayoutMode": "resize",
       "blockedPermissions": [
         "android.permission.VIBRATE"
       ]
-    },
-    "androidNavigationBar": {
-      "barStyle": "light-content"
     },
     "plugins": [
       "expo-router",
@@ -70,7 +66,7 @@
     },
     "owner": "parsa-mansouri",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/3570cebf-a9dd-458f-a2ce-14093600c025"

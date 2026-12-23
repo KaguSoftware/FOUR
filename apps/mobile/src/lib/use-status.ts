@@ -8,17 +8,14 @@ import { loadStatus, today, type Status } from "./status";
  *
  * This is not a performance nicety — it is what makes the lever sheet usable.
  * That sheet is presented with `sheetAllowedDetents: "fitToContents"`, so iOS
- * measures its content to decide how tall to be. When the sheet fetched its own
- * data it mounted nearly empty, got measured at that height, then filled and
- * resized: a visible jolt every single time it opened.
+ * measures its content to decide how tall to be. A sheet that fetched its own
+ * data would mount nearly empty, be measured at that height, then fill and
+ * resize: a visible jolt every time it opened.
  *
  * **It is a store, not a bare variable, and that distinction is load-bearing.**
- * It used to be `let cached` plus a `useState(cached)` in every screen, which
- * meant a `refresh()` reached the module variable and the calling screen — and
- * no other mounted screen. The focus refresh was silently covering for that:
- * every tab re-fetched on focus, so everyone converged eventually. The moment a
- * staleness guard skipped that fetch, the gap showed — Settings could write
- * `weight_enabled` and the already-mounted Proof screen would never learn.
+ * A module variable plus a `useState` copy per screen means a `refresh()`
+ * reaches the calling screen and no other mounted one. The store notifies
+ * every screen that reads it.
  */
 const statusStore = createStore<Status>(null);
 
@@ -29,10 +26,9 @@ let loadedDay: string | null = null;
 /**
  * How long a focus refresh will trust what is already loaded.
  *
- * This is now purely about not spending a five-query round trip on every tab
- * tap. It is NOT how screens stay in sync — the store above is. Those were the
- * same mechanism once, which is why raising this number used to break things
- * that had nothing to do with staleness.
+ * This is only about not spending a round trip on every tab tap. It is NOT how
+ * screens stay in sync — the store above is — so raising it changes nothing
+ * but freshness.
  */
 const FOCUS_STALE_MS = 30_000;
 
@@ -47,8 +43,9 @@ const FOCUS_STALE_MS = 30_000;
  * quietly stopped being true the moment a staleness guard was added, and
  * presented as "adding a lever does nothing".
  *
- * Throws nothing. A caller outside a screen has nowhere to put an error, and
- * the store still holds the last good value.
+ * Throws when the system cannot be reached, and leaves the store holding the
+ * last good value. Callers outside a screen have nowhere to show that, so
+ * they `.catch` it; `useStatus` turns it into its retry message.
  */
 export async function refreshStatus(): Promise<void> {
   const next = await loadStatus();
@@ -66,22 +63,28 @@ export function useStatus() {
   const [loading, setLoading] = useState(statusStore.get() === null);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      await refreshStatus();
-      setError(null);
-    } catch {
-      // Says what to do, never just that it failed. The cached view stays on
-      // screen underneath, which is the right answer on bad signal.
-      setError("Couldn't reach the system. Pull to retry.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  /** Reload, and say how it went. Never rejects. */
+  const settle = useCallback(
+    (load: Promise<void>) =>
+      load.then(
+        () => {
+          setError(null);
+          setLoading(false);
+        },
+        () => {
+          // Says what to do, never just that it failed. The cached view stays
+          // on screen underneath, which is the right answer on bad signal.
+          setError("Couldn't reach the system. Pull to retry.");
+          setLoading(false);
+        },
+      ),
+    [],
+  );
+  const refresh = useCallback(() => settle(refreshStatus()), [settle]);
 
   useEffect(() => {
-    if (statusStore.get() === null) refresh();
-  }, [refresh]);
+    if (statusStore.get() === null) void settle(refreshStatus());
+  }, [settle]);
 
   // Reload when a screen comes back into focus, but not on every single focus.
   //

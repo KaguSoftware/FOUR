@@ -103,11 +103,11 @@ As of **2026-07-28** it is becoming a real mobile product: multi-user accounts, 
 ## Stack & environment
 
 - **Monorepo** on npm workspaces: `packages/core`, `apps/web`, `apps/mobile`
-- **Mobile: Expo SDK 54** / React Native 0.81.5 / expo-router 6 / Reanimated 4 / react-native-gesture-handler
+- **Mobile: Expo SDK 58** (since 2026-12-21) / React Native 0.88 / React 19.3 / expo-router 58 / Reanimated 4.7 / react-native-gesture-handler 3 / react-native-worklets 0.13
 - Next.js 16.2.10 (App Router, Turbopack) · React 19.2 · Tailwind v4 (CSS-first)
 - Supabase (Postgres 17, Auth, RLS) — project `yqphirnsvcqzstwjfshs` ("parsa-system", eu-west-1)
 - Vercel (cron via `apps/web/vercel.ts`) · Vitest · Playwright (dev screenshots only)
-- Node 24.15, npm 11.16, Windows 11 + Git Bash
+- Node 24.15, npm 11.16, Windows 11 + Git Bash. React Native 0.88 needs Node `^22.13`, `^24.3` or `>=26`; the dev machine was on 25.2 on 2026-12-21, which is outside that range
 - Repo: **`github.com/KaguSoftware/FOUR`** — `origin`, and the only remote. This is `ParSaMnSS/personal-system` **transferred** to the Kagu org on 2026-07-28, not a new repo, so full history came with it, and **renamed `uptime` → `FOUR` at some point before 2026-07-31**. The rename surfaced on that date as a `remote: This repository moved.` notice during a push; GitHub still redirects the old URL, so pushes keep working and this is not urgent. To stop the notice:
   ```bash
   git remote set-url origin https://github.com/KaguSoftware/FOUR.git
@@ -986,8 +986,10 @@ real; it is a mitigation, not a fix.
 | `packages/core/monitor.ts` | Fade thresholds, milestone selection, plateau detection. Pure functions, fully tested. |
 | `packages/core/index.ts` | Barrel export — the single public surface of the engine. |
 | `packages/core/levers.ts` | Lever key/label rules: slugs, uniqueness, the four-lever ceiling. |
-| `apps/mobile/src/components/tour.tsx` | The first-run tour — a seven-step spotlight across Home → History → Proof → Home (replaced the 7-page manual, 2026-08-04). Owns the steps, the scrim-with-a-hole, the "tap one" pill, the breathing ring and the sample `PROOF` wall. Each screen mounts `<TourOverlay screen=…>` with its own refs. |
-| `apps/mobile/src/lib/tour.ts` | The seen-once device flag (AsyncStorage, keyed per user, fails toward "seen", key `tour.v1`), `tourRequest`/`requestTour()` (About asking for a replay) and `tourStep` — the cross-screen step index every overlay reads. |
+| `packages/core/tutorial.ts` · `packages/core/practice.ts` | The tutorials as data: every step's words, order and rules, which hint is due when, and the made-up sample days they run on. Pure and tested. (Replaced `tour.tsx` / `lib/tour.ts`, deleted 2026-12-20.) |
+| `apps/mobile/src/app/practice.tsx` | Runs any tutorial on the practice copy, drawing the real `DashboardView` / `HistoryView` / `ProofView` / `Takeover`. Cannot write anywhere. |
+| `apps/mobile/src/components/spotlight.tsx` · `hint.tsx` | The scrim-with-a-hole and its card, used by both the tutorials and the one-card hints on the real app. |
+| `apps/mobile/src/lib/guide.ts` | What this device has taught this user (`guide.v2.<userId>` in AsyncStorage; reads the old `tour.v1` stamp once as the first-run date). |
 | `apps/web/lib/system.ts` | Loads status in one pass; `requireStatus()` is the auth + onboarding gate every page uses. |
 | `apps/web/app/onboarding/` | First run: the rule, 2–4 levers. The only screen that may not call `requireStatus()`. |
 | `apps/web/app/page.tsx` | Status dashboard; routes to the takeover when down ≥3 days with history. |
@@ -1587,7 +1589,8 @@ real; it is a mitigation, not a fix.
 - **"Food first" is gone.** The takeover and the monitor used to rank the food lever first, on the principle that coming back must be lighter than starting. That cannot survive user-defined levers — we cannot know which of someone's levers is the light one — so both now rank by what has actually worked (pinned, then use_count). If you want the old behaviour back, it needs a user-nominated "lightest" lever, which is new product scope.
 - **A migration is not done until `npm run test:migrations` passes.** There is no Docker here, so PGlite is the only pre-flight check, and `supabase db push` is not reversible. That harness already caught an `on delete restrict` that would have broken Apple-mandated account deletion.
 - **The old `handle_new_user()` seeded gym AND food playbook rows for every signup**, so every pre-existing account carries both levers and the backfill covers everyone through `playbook` even if they never logged. The new trigger seeds nothing — onboarding writes the levers.
-- **The app is on Expo SDK 54, moved back from 57 on 2026-07-28** so it runs in the owner's Expo Go. `Stack` is `expo-router/stack`, not `expo-router`; root `Tabs` is deprecated; the tab bar is `NativeTabs` from `expo-router/unstable-native-tabs`, and on 54 `Icon`/`Label`/`VectorIcon` are **top-level exports** rather than sub-components. A doc lookup gave the old, wrong answer for `Stack` — **read the installed `.d.ts` files**, which is what `apps/mobile/AGENTS.md` says. **Do not bump the SDK without checking what Expo Go the owner has.**
+- **The app is on Expo SDK 58 since 2026-12-21** (it was on 54 from 2026-07-28, for the owner's Expo Go, which stopped mattering once a dev build was required). `Stack` is `expo-router/stack`; the tab bar is `NativeTabs` from `expo-router/unstable-native-tabs` with `NativeTabs.Trigger.Icon` / `.Label` sub-components; React Navigation is bundled inside expo-router and imported from `expo-router/react-navigation`, never `@react-navigation/*`. **Read the installed `.d.ts` files**; `apps/mobile/AGENTS.md` lists what was verified.
+- **`runtimeVersion` is `fingerprint` since the SDK 58 move.** It was `appVersion`, and the version string did not change, so the first `eas update` after the move would have sent SDK 58 JavaScript to every installed SDK 54 build, which crashes on launch. A fingerprint changes whenever the native layer does, so old builds simply stop receiving updates until they are replaced by a new build.
 - **`Label` and `Icon` must be DIRECT children of `NativeTabs.Trigger`.** expo-router walks the children and matches on strict element identity, so a tidy wrapper component produces the wrong element type and is silently dropped — which is exactly how the app once shipped with no tab icons at all.
 - **The day-grid ramp is proportional, and the No-Subdivision Rule stands.** Lightness is `0.51 + (fired / leverCount) × 0.44`; the cell is never divided into a partial bar. A proportional *bar* was built and reverted the same day (2026-07-29) — it was legible, and it was also the product telling someone their day was three-quarters missing. Values are pre-resolved hex in `packages/core/grid.ts`, generated with the same oklch→sRGB conversion `scripts/check-contrast.mjs` uses.
 - **SecureStore caps a value at 2048 bytes on Android and a Supabase session is bigger.** `apps/mobile/src/lib/supabase.ts` chunks it across keys with a manifest written last. Get this wrong and it presents as "the app randomly logs me out", which is miserable to debug on a device. **Untested on hardware.**

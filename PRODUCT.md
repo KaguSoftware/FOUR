@@ -175,10 +175,11 @@ Stated on its own terms, not against any competitor. Confirmed 2026-07-28.
 of these is wrong:**
 
 - **Logging is one tap.** The playbook sheet is optional detail, never a
-  required step. On mobile the first tap logs and a second tap on the lit lever
-  opens the sheet (2026-12-20); the browser still opens its sheet first. No confirmation dialog, no success toast, no extra screen. Any
-  native pattern that adds a step has raised the bar the product exists to keep
-  low.
+  required step. On mobile a lever with no activities logs on the first tap; one
+  with activities, or one already lit, opens the sheet, where "just mark it up"
+  counts every activity as done; the browser still opens its sheet first. No
+  confirmation dialog, no success toast, no extra screen. Any native pattern
+  that adds a step has raised the bar the product exists to keep low.
 - **The hero metric keeps its scale.** `24/30` is the thesis of the screen, not
   a statistic on it. Native type systems pull toward conventional heading sizes;
   the hero must resist that. If it shrinks into the platform's scale, the

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { leaveScreen } from "@/lib/back";
 
 import { Button } from "@/components/button";
 import { field, fieldTint } from "@/components/fields";
@@ -35,6 +36,28 @@ export default function OutageSheet() {
   if (!status || !outage) return null;
   const userId = status.state.user_id;
 
+  // The notes did not load, so the field would open empty over a note that
+  // may exist, and saving it would clear that note. Say so instead.
+  if (status.outageNotesFailed) {
+    return (
+      <View
+        style={{
+          backgroundColor: color.surface,
+          paddingHorizontal: space[5],
+          paddingTop: space[5],
+          paddingBottom: Math.max(insets.bottom, space[5]) + space[3],
+          gap: space[3],
+        }}
+      >
+        <SheetHandle />
+        <Label>outage · {outage.days} d</Label>
+        <Body tone="ink">
+          Couldn&apos;t load this note. Try again when you have a connection.
+        </Body>
+      </View>
+    );
+  }
+
   async function save() {
     if (busy) return;
     setBusy(true);
@@ -46,7 +69,7 @@ export default function OutageSheet() {
     }
     // Before dismissing, never after — see `add-lever.tsx`.
     await refreshStatus().catch(() => {});
-    router.back();
+    leaveScreen(router);
   }
 
   return (

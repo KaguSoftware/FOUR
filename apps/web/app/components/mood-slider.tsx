@@ -13,10 +13,8 @@ import { saveMood } from "@/app/actions";
 /**
  * How was today — one slider, frowny to smiley.
  *
- * Replaces the two 1–5 scales that lived on `/proof`. Those were on a screen
- * you had to navigate to, which meant they were answered by whoever was
- * already curious enough to go there. This sits under the levers on the
- * dashboard, the screen that gets opened anyway.
+ * It sits under the levers on the dashboard, the screen that gets opened
+ * anyway, rather than on a screen you would have to go looking for.
  *
  * **It cannot affect uptime, and the copy says so.** A day is up because a
  * lever fired. This is a note about that day, never a judgement of it, and
@@ -52,8 +50,8 @@ export function MoodSlider({ initial }: { initial: number | null }) {
     lastSeen.current = next;
     start(async () => {
       const res = await saveMood(next);
-      // Reported, not swallowed. Six paths in this app used to claim success
-      // unconditionally and this is not becoming the seventh.
+      // Reported, not swallowed: a write must never claim a success it did not
+      // get.
       if (!res.ok) setFailed(true);
     });
   }

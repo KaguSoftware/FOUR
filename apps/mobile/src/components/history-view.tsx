@@ -1,5 +1,10 @@
 import type { ReactNode, RefObject } from "react";
-import { Pressable, View, type ScrollView } from "react-native";
+import {
+  Pressable,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 
 import { MonthStack } from "@/components/day-grid";
 import { Screen } from "@/components/screen";
@@ -36,9 +41,9 @@ export function HistoryView({
     | "outageNotes"
   >;
   headerRight?: ReactNode;
-  scrollRef?: RefObject<ScrollView | null>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   scrollEnabled?: boolean;
-  monthsRef?: RefObject<View | null>;
+  monthsRef?: RefObject<ViewInstance | null>;
   onDay: (date: string) => void;
   /** The calendar settled on another month. */
   onMonth?: () => void;
@@ -76,9 +81,9 @@ export function HistoryView({
           never a guess — and seven columns mean a column IS a weekday, which
           is the question this screen exists to answer.
 
-          One per swipe, not a stack. A year-old account turned this screen
-          into thirteen calendars you scrolled past to reach the incidents;
-          months are peers you compare, not a single long document. */}
+          One per swipe, not a stack: a year-old account would otherwise be
+          thirteen calendars to scroll past before the incidents. Months are
+          peers you compare, not a single long document. */}
       <View
         ref={monthsRef}
         collapsable={false}
@@ -119,8 +124,8 @@ export function HistoryView({
                 <Body tone={e.kind === "run" ? "dim" : "degraded"}>
                   {e.kind === "run" ? "run" : "outage"}
                 </Body>
-                {/* Both ends, not just the start. An interval that showed only
-                    where it began read as ongoing whether it was or not — and
+                {/* Both ends, not just the start. An interval that shows only
+                    where it began reads as ongoing whether it is or not — and
                     "→ now" is the whole difference between a finished outage
                     and the one you are currently in. */}
                 <Mono

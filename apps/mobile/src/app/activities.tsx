@@ -1,12 +1,18 @@
-import { ScrollView, View } from "react-native";
+import { useRef } from "react";
+import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { validateActivityLabel } from "@four/core";
 
 import { ActivityManager } from "@/components/activity-manager";
 import { Button } from "@/components/button";
+import { DragScrollView } from "@/components/drag-scroll";
+import { useNotify } from "@/components/snackbar";
 import { Loading } from "@/components/states";
 import { Label } from "@/components/ui";
-import { cachedStatus, refreshStatus } from "@/lib/use-status";
+import { leaveScreen } from "@/lib/back";
+import { addAndRefresh } from "@/lib/playbook";
+import { cachedStatus } from "@/lib/use-status";
 import { color, space } from "@/theme";
 
 /**
@@ -27,13 +33,18 @@ export default function ActivitiesModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // `focus` is an activity id the log sheet wants opened for editing — set when
-  // Android's long-press "Rename" routes here, since `Alert.prompt` is iOS-only
-  // and that path used to arrive with the user's intent silently dropped.
+  // Android's long-press "Rename" routes here, since `Alert.prompt` is
+  // iOS-only, so the rename carries on rather than starting over.
   const { lever, focus } = useLocalSearchParams<{
     lever: string;
     focus?: string;
   }>();
   const status = cachedStatus();
+  const notify = useNotify();
+  // The editor's way of telling this screen what is typed but not yet added.
+  const pending = useRef<(() => string) | null>(null);
+  // A second press while the first is closing the screen must do nothing.
+  const closing = useRef(false);
 
   if (!status) return <Loading />;
 
@@ -41,7 +52,8 @@ export default function ActivitiesModal() {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
-      <ScrollView
+      <DragScrollView
+        bottom={insets.bottom}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{
           paddingHorizontal: space[5],
@@ -57,28 +69,42 @@ export default function ActivitiesModal() {
           lever={String(lever)}
           leverLabel={row?.label ?? String(lever)}
           focus={focus}
+          pendingRef={pending}
         />
 
         <View style={{ marginTop: space[10] }}>
           <Button
             title="done"
-            onPress={async () => {
-              // Reload the shared status BEFORE dismissing, never after.
-              //
-              // `add-lever.tsx` documents this exact failure: relying on the
-              // screen behind to refetch on focus stopped working once focus
-              // refreshes started skipping a recent load, and the symptom was
-              // the worst kind — the write really had succeeded, so nothing
-              // looked broken; the change just did not appear.
-              await refreshStatus().catch(() => {
-                // The edits landed; only the reload failed. Dismiss anyway
-                // rather than trap someone here.
-              });
-              router.back();
+            onPress={() => {
+              if (closing.current) return;
+
+              // Whatever is typed in the add field counts, so "add" is not a
+              // step you have to remember. Checked here, before anything
+              // closes: text that can never be added (empty, too long) keeps
+              // the screen open with the reason, rather than being lost.
+              const typed = pending.current?.() ?? "";
+              if (typed) {
+                const check = validateActivityLabel(typed);
+                if (!check.ok) return notify("Can't add that", check.reason);
+              }
+
+              // Close at once. Awaiting the add and the reload first leaves long
+              // enough to press "done" a second time.
+              closing.current = true;
+              leaveScreen(router);
+
+              // Then finish in the background. Nothing there depends on this
+              // screen being mounted.
+              void addAndRefresh(
+                status.state.user_id,
+                String(lever),
+                typed,
+                notify,
+              );
             }}
           />
         </View>
-      </ScrollView>
+      </DragScrollView>
     </View>
   );
 }

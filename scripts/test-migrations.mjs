@@ -411,6 +411,23 @@ pinnedStill[0].archived === false
   ? ok("a pinned activity is not retired while anything else could be")
   : bad("the cap retired a pinned activity");
 
+// Logging an activity that ALREADY EXISTS upserts it. A BEFORE INSERT trigger
+// runs before Postgres looks for the conflict, so a full lever used to retire
+// one of its ten to make room for a row that was never going to be added.
+await db.exec(`delete from public.playbook where user_id = '${d}'`);
+await db.exec(`
+  insert into public.playbook (user_id, lever, label)
+  select '${d}', 'gym', chr(64 + i) from generate_series(1, 10) i;
+`);
+await db.exec(`insert into public.playbook (user_id, lever, label)
+               values ('${d}', 'gym', 'B')
+               on conflict (user_id, lever, label) do update
+                 set user_id = excluded.user_id, lever = excluded.lever, label = excluded.label`);
+const relogged = await q(`select label from public.playbook where user_id = '${d}' and archived = true`);
+relogged.length === 0
+  ? ok("logging one of ten existing activities retires nothing")
+  : bad(`logging B retired ${JSON.stringify(relogged.map((r) => r.label))}`);
+
 // The cap is per lever, not per account.
 await db.exec(`insert into public.playbook (user_id, lever, label) values ('${d}', 'food', 'a food one')`);
 const foodCount = await q(`select count(*)::int as n from public.playbook where user_id = '${d}' and lever = 'food' and archived = false`);

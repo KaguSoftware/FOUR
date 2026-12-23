@@ -1,18 +1,18 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type RefObject,
 } from "react";
-import { Pressable, Text, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Pressable, Text, View, type ViewInstance } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
   Easing,
   FadeIn,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -20,6 +20,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { MAX_LEVERS } from "@four/core";
 import { Button } from "./button";
 import { androidMetrics } from "./ui";
@@ -50,25 +51,26 @@ import type { LeverRow } from "@/lib/status";
  *
  *   - Entering never logs. `editing` is set on the hold, before the finger
  *     lifts, and a press while it is set does nothing.
- *   - **A tap on a lever's body in edit mode does nothing**, rather than
- *     exiting. Exiting would make the NEXT tap log, and two identical taps
+ *   - **A tap on a lever's body in edit mode renames it** — never logs, and
+ *     never exits. Exiting would make the NEXT tap log, and two identical taps
  *     with different meanings is the ambiguity this file exists to avoid.
- *     "done" and a tap outside are the ways out, as on a home screen.
+ *     "done" and a tap outside are the ways out, as on a home screen. The
+ *     finger that entered the mode lifts just after, and that lift is ignored
+ *     (`droppedAt`) or every hold would open the rename.
  *   - The mode is controlled by the screen, because tapping outside, Android's
  *     Back and the app going away all have to end it.
  *
- * **The layout is a fixed two-column grid.** It used to flex, with a lone lever
- * or the third of three stretching to full width to avoid an empty cell. That
- * cannot survive drag-to-reorder: dragging into a slot would resize both the
- * thing being dragged and the thing it displaced, mid-gesture. Slots are
- * uniform and measured, and the odd lever now sits in a half-width cell.
+ * **The layout is a fixed two-column grid**, with the odd lever in a half-width
+ * cell. A lone lever stretching to full width cannot survive drag-to-reorder:
+ * dragging into a slot would resize both the thing being dragged and the thing
+ * it displaced, mid-gesture.
  */
 
 const GAP = 8;
 const SPRING = { damping: 20, stiffness: 220 } as const;
 
 /**
- * Haptics off the UI thread. `runOnJS` needs a plain JS function to call.
+ * Haptics off the UI thread. `scheduleOnRN` needs a plain JS function to call.
  *
  * Three distinct meanings, not two — picking a lever up and logging one used
  * to fire the same impact. `lib/haptics` maps each to the right constant on
@@ -128,6 +130,8 @@ export function LeverButtons({
   levers,
   todayLevers,
   onPress,
+  marks,
+  onRename,
   onAdd,
   onReorder,
   onArchive,
@@ -141,6 +145,14 @@ export function LeverButtons({
   levers: LeverRow[];
   todayLevers: string[];
   onPress: (lever: LeverRow) => void;
+  /**
+   * Per lever key, one flag per activity: done today or not. A lever with
+   * activities draws one short line per two of them, each half lit when its
+   * activity was done.
+   */
+  marks?: Record<string, boolean[]>;
+  /** Tapping a lever's body while in edit mode: rename it. */
+  onRename?: (lever: LeverRow) => void;
   /** Offered while under the ceiling. Omitted on the takeover. */
   onAdd?: () => void;
   /** New order, first to last. Omitted where dragging makes no sense. */
@@ -155,7 +167,7 @@ export function LeverButtons({
   /** A lever was picked up or put down. */
   onDragChange?: (dragging: boolean) => void;
   /** The first lever's "+", for the tutorial to point at. */
-  badgeRef?: RefObject<View | null>;
+  badgeRef?: RefObject<ViewInstance | null>;
   compact?: boolean;
 }) {
   const canAdd = onAdd && levers.length < MAX_LEVERS;
@@ -175,22 +187,26 @@ export function LeverButtons({
 
   // The gesture callbacks must not close over `order` — the parent re-renders
   // on every slot change, and reading a stale copy on drop would persist the
-  // order from one nudge ago.
+  // order from one nudge ago. So the ref is written with the state, by
+  // `putOrder`, and read by `hover` and `drop`. It can lag behind a clear
+  // below, which is harmless: it is only read during a drag, and `pickUp`
+  // sets it first.
   const orderRef = useRef<string[] | null>(null);
-  orderRef.current = order;
+  const putOrder = useCallback((next: string[] | null) => {
+    orderRef.current = next;
+    setOrder(next);
+  }, []);
 
   // Clear the optimistic order only when a NEW lever list actually arrives.
   //
-  // Clearing it on drop instead — the obvious version — snapped the grid back
-  // to the server's order for the length of the round trip, so every successful
-  // reorder flashed the old arrangement before showing the new one.
-  const synced = useRef(levers);
-  useEffect(() => {
-    if (levers !== synced.current) {
-      synced.current = levers;
-      if (dragging === null) setOrder(null);
-    }
-  }, [levers, dragging]);
+  // Clearing it on drop instead would snap the grid back to the server's order
+  // for the length of the round trip, flashing the old arrangement after every
+  // successful reorder.
+  const [synced, setSynced] = useState(levers);
+  if (levers !== synced) {
+    setSynced(levers);
+    if (dragging === null) setOrder(null);
+  }
 
   const shown = useMemo(() => {
     if (!order) return levers;
@@ -213,7 +229,7 @@ export function LeverButtons({
   const pickUp = (id: string) => {
     onEditingChange?.(true);
     if (!draggable) return;
-    setOrder(shown.map((l) => l.id));
+    putOrder(shown.map((l) => l.id));
     setDragging(id);
     onDragChange?.(true);
   };
@@ -225,21 +241,23 @@ export function LeverButtons({
     const to = from + by;
     if (from === -1 || to < 0 || to >= next.length) return;
     next.splice(to, 0, next.splice(from, 1)[0]);
-    setOrder(next);
+    putOrder(next);
     onReorder?.(next);
   };
 
-  const hover = useCallback((id: string, to: number) => {
-    setOrder((prev) => {
-      if (!prev) return prev;
+  const hover = useCallback(
+    (id: string, to: number) => {
+      const prev = orderRef.current;
+      if (!prev) return;
       const from = prev.indexOf(id);
-      if (from === -1 || to === from || to >= prev.length) return prev;
+      if (from === -1 || to === from || to >= prev.length) return;
       const next = [...prev];
       next.splice(to, 0, next.splice(from, 1)[0]);
       nudgeFeedback();
-      return next;
-    });
-  }, []);
+      putOrder(next);
+    },
+    [putOrder],
+  );
 
   const drop = (lever: LeverRow, overTrash: boolean) => {
     if (!draggable) return;
@@ -248,7 +266,7 @@ export function LeverButtons({
     onDragChange?.(false);
 
     if (overTrash && onArchive) {
-      setOrder(null);
+      putOrder(null);
       onArchive(lever);
       return;
     }
@@ -260,7 +278,7 @@ export function LeverButtons({
       final.length === levers.length &&
       final.every((id, i) => levers[i]?.id === id);
     if (unchanged) {
-      setOrder(null);
+      putOrder(null);
       return;
     }
     onReorder?.(final);
@@ -290,13 +308,21 @@ export function LeverButtons({
               gridH={gridH}
               slotCount={shown.length}
               compact={compact}
-              done={todayLevers.includes(lever.key)}
+              // With activities, the lever stays as it was until every one is
+              // done. Without any, logged is done.
+              done={
+                marks?.[lever.key]?.length
+                  ? marks[lever.key].every(Boolean)
+                  : todayLevers.includes(lever.key)
+              }
+              marks={marks?.[lever.key]}
               index={i}
               holdable={holdable}
               draggable={draggable}
               editing={editing}
               isDragging={dragging === lever.id}
               onPress={() => onPress(lever)}
+              onRename={onRename ? () => onRename(lever) : undefined}
               onPickUp={() => pickUp(lever.id)}
               onHover={(to) => hover(lever.id, to)}
               onDrop={(overTrash) => drop(lever, overTrash)}
@@ -407,12 +433,14 @@ function LeverCell({
   slotCount,
   compact,
   done,
+  marks,
   index,
   holdable,
   draggable,
   editing,
   isDragging,
   onPress,
+  onRename,
   onPickUp,
   onHover,
   onDrop,
@@ -430,12 +458,14 @@ function LeverCell({
   slotCount: number;
   compact: boolean;
   done: boolean;
+  marks?: boolean[];
   index: number;
   holdable: boolean;
   draggable: boolean;
   editing: boolean;
   isDragging: boolean;
   onPress: () => void;
+  onRename?: () => void;
   onPickUp: () => void;
   onHover: (to: number) => void;
   onDrop: (overTrash: boolean) => void;
@@ -443,7 +473,7 @@ function LeverCell({
   onMove?: (by: number) => void;
   onArchive?: () => void;
   onAddActivity?: () => void;
-  badgeRef?: RefObject<View | null>;
+  badgeRef?: RefObject<ViewInstance | null>;
 }) {
   const reduce = useReduceMotion();
   const dx = useSharedValue(0);
@@ -469,22 +499,27 @@ function LeverCell({
   }, [isDragging, slot.x, slot.y, baseX, baseY]);
 
   // Callbacks change identity on every parent render, which happens on every
-  // slot swap. Reading them through a ref keeps the gesture below stable, so
-  // it is never rebuilt mid-drag.
+  // slot swap. The gesture calls these three stable functions instead, which
+  // read the latest callbacks from a ref.
   //
   // **The ref is read on the JS side, inside these three functions, and never
-  // from a worklet.** A worklet gets a COPY of what it closes over, taken when
-  // the gesture is built, so `handlers.current` in there is whatever it was on
-  // the first render: the second drag of a session started from the order
-  // before the first one, and put it back.
+  // from a worklet.** A worklet gets a COPY of what it closes over, so
+  // `handlers.current` in there would be whatever it was when the worklet was
+  // made, and a second drag would start from the order before the first.
   const handlers = useRef({ onPickUp, onHover, onDrop });
-  handlers.current = { onPickUp, onHover, onDrop };
+  useLayoutEffect(() => {
+    handlers.current = { onPickUp, onHover, onDrop };
+  }, [onPickUp, onHover, onDrop]);
   const pickUpJS = useCallback(() => handlers.current.onPickUp(), []);
   const hoverJS = useCallback((to: number) => handlers.current.onHover(to), []);
-  const dropJS = useCallback(
-    (overTrash: boolean) => handlers.current.onDrop(overTrash),
-    [],
-  );
+  // When the last hold ended. The finger that entered edit mode is still down
+  // and lifts a moment after; that lift must not count as a tap on the lever
+  // and open the rename the instant the wobble starts.
+  const droppedAt = useRef(0);
+  const dropJS = useCallback((overTrash: boolean) => {
+    droppedAt.current = Date.now();
+    handlers.current.onDrop(overTrash);
+  }, []);
 
   // The wobble. Not while this one is in hand, which should sit still under
   // the finger, and never under reduce-motion, where an outline says it.
@@ -511,71 +546,53 @@ function LeverCell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wobbling, tilt]);
 
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        // A tap logs; only a deliberate hold picks the button up. 250ms is the
-        // platform's own long-press threshold, so this is not a new gesture to
-        // learn — and it is why a mis-hold can never silently log a day.
-        .activateAfterLongPress(250)
-        .enabled(holdable || draggable)
-        .onStart(() => {
-          runOnJS(setLifted)(true);
-          runOnJS(pickUpFeedback)();
-          runOnJS(pickUpJS)();
-          if (!draggable) return;
-          held.value = withTiming(1, { duration: 120 });
-          lastSlot.value = -1;
-        })
-        .onUpdate((e) => {
-          if (!draggable) return;
-          dx.value = e.translationX;
-          dy.value = e.translationY;
+  const pan = usePanGesture({
+    // A tap logs; only a deliberate hold picks the button up. 500ms is React
+    // Native's own long-press delay and iOS's (Android's system default is
+    // 400ms). Much shorter and a slow tap enters edit mode instead of logging.
+    activateAfterLongPress: 500,
+    enabled: holdable || draggable,
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(setLifted, true);
+      scheduleOnRN(pickUpFeedback);
+      scheduleOnRN(pickUpJS);
+      if (!draggable) return;
+      held.set(withTiming(1, { duration: 120 }));
+      lastSlot.set(-1);
+    },
+    onUpdate: (e) => {
+      "worklet";
+      if (!draggable) return;
+      dx.set(e.translationX);
+      dy.set(e.translationY);
 
-          // Measured from the frozen pickup position, not the current slot.
-          const cx = baseX.value + e.translationX + width / 2;
-          const cy = baseY.value + e.translationY + height / 2;
-          const col = cx < width + GAP / 2 ? 0 : 1;
-          const row = Math.max(0, Math.floor(cy / (height + GAP)));
-          const to = Math.min(slotCount - 1, Math.max(0, row * 2 + col));
+      // Measured from the frozen pickup position, not the current slot.
+      const cx = baseX.get() + e.translationX + width / 2;
+      const cy = baseY.get() + e.translationY + height / 2;
+      const col = cx < width + GAP / 2 ? 0 : 1;
+      const row = Math.max(0, Math.floor(cy / (height + GAP)));
+      const to = Math.min(slotCount - 1, Math.max(0, row * 2 + col));
 
-          // Only cross back to JS when the slot actually changes. `onUpdate`
-          // fires every frame, and a `runOnJS` per frame is exactly the traffic
-          // running this on the UI thread is meant to avoid.
-          if (to !== lastSlot.value) {
-            lastSlot.value = to;
-            runOnJS(hoverJS)(to);
-          }
-        })
-        .onEnd((_e, finished) => {
-          // Interrupted by the system is not a decision to archive.
-          const overTrash =
-            finished &&
-            baseY.value + dy.value + height / 2 > gridH + TRASH_TOP;
-          held.value = withTiming(0, { duration: 120 });
-          dx.value = withSpring(0, SPRING);
-          dy.value = withSpring(0, SPRING);
-          runOnJS(setLifted)(false);
-          runOnJS(dropJS)(overTrash);
-        }),
-    [
-      holdable,
-      draggable,
-      pickUpJS,
-      hoverJS,
-      dropJS,
-      width,
-      height,
-      gridH,
-      slotCount,
-      dx,
-      dy,
-      held,
-      lastSlot,
-      baseX,
-      baseY,
-    ],
-  );
+      // Only cross back to JS when the slot actually changes: `onUpdate`
+      // fires every frame.
+      if (to !== lastSlot.get()) {
+        lastSlot.set(to);
+        scheduleOnRN(hoverJS, to);
+      }
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      // Interrupted by the system is not a decision to archive.
+      const overTrash =
+        !e.canceled && baseY.get() + dy.get() + height / 2 > gridH + TRASH_TOP;
+      held.set(withTiming(0, { duration: 120 }));
+      dx.set(withSpring(0, SPRING));
+      dy.set(withSpring(0, SPRING));
+      scheduleOnRN(setLifted, false);
+      scheduleOnRN(dropJS, overTrash);
+    },
+  });
 
   const animated = useAnimatedStyle(() => ({
     left: baseX.value,
@@ -656,7 +673,10 @@ function LeverCell({
           // the day back. Only a drag in progress disables it.
           disabled={lifted}
           onPress={() => {
-            if (editing) return;
+            if (editing) {
+              if (Date.now() - droppedAt.current > 600) onRename?.();
+              return;
+            }
             // One crisp impact. Confirmation that the tap landed, not a
             // celebration — the register forbids that.
             tapFeedback();
@@ -699,6 +719,50 @@ function LeverCell({
           >
             {done ? `${lever.label} ✓` : lever.label}
           </Text>
+
+          {/* One short line per activity this lever has: white once that one
+              was done today, grey until then. Drawn, not touchable: the lever
+              opens the picker, and the picker is where one is chosen. */}
+          {marks && marks.length > 0 && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                bottom: compact ? 4 : 9,
+                flexDirection: "row",
+                gap: 4,
+              }}
+            >
+              {/* Two activities share a tick, a half each: half lit for one
+                  done, all of it for both. An odd one out gets a whole tick
+                  to itself. Ten activities is five ticks. */}
+              {Array.from({ length: Math.ceil(marks.length / 2) }, (_, n) => {
+                const pair = marks.slice(n * 2, n * 2 + 2);
+                return (
+                  <View
+                    key={n}
+                    style={{
+                      width: 14,
+                      height: 2,
+                      borderRadius: 1,
+                      overflow: "hidden",
+                      flexDirection: "row",
+                    }}
+                  >
+                    {pair.map((on, h) => (
+                      <View
+                        key={h}
+                        style={{
+                          flex: 1,
+                          backgroundColor: on ? color.ink : color.lineHi,
+                        }}
+                      />
+                    ))}
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </Pressable>
 
         {/* The target is inside the lever rather than centred on the corner it

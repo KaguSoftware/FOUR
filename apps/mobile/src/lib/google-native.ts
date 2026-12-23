@@ -7,8 +7,7 @@ import Constants from "expo-constants";
  * `TurboModuleRegistry.getEnforcing("RNGoogleSignin")` the moment its JS is
  * first executed, and that module is not compiled into Expo Go's binary. A
  * static `import` therefore crashes the whole app at bundle-eval time before
- * a single screen renders — which is exactly what happened when the app was
- * opened in Expo Go on 2026-08-03.
+ * a single screen renders.
  *
  * Metro still bundles the package (a `require` call is followed statically),
  * but its module body only RUNS on the first call, so gating the call is
@@ -16,13 +15,11 @@ import Constants from "expo-constants";
  * it: Google sign-in falls back to the browser round trip in `oauth.ts`, and
  * the sign-in screen renders its own quiet button instead of Google's.
  *
- * This does NOT walk back the 2026-07-31 "full native, dev build required"
- * decision — a dev build is still the real test vehicle, and the native flow
- * still needs one. It only stops the missing module from taking the whole app
- * down with it when someone opens Expo Go anyway.
+ * A dev build is still the real test vehicle, and the native flow needs one.
+ * This only stops the missing module from taking the whole app down with it
+ * when someone opens Expo Go anyway.
  *
- * For the record, because the older comments here and in HANDOFF said
- * otherwise: what this module provides on the free tier is the deprecated
+ * What this module provides on the free tier is the deprecated
  * `com.google.android.gms.auth.api.signin` intent flow, **not** Credential
  * Manager. `GoogleOneTapSignIn` is not exported at this licence tier.
  */
@@ -36,6 +33,10 @@ export function googleSignin(): GoogleSigninModule | null {
     mod = null;
   } else {
     try {
+      // A synchronous, conditional load is the point: a static `import` runs
+      // the module body at startup (see above), and `import()` is async while
+      // the sign-in screen asks for this synchronously.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       mod = require("@react-native-google-signin/google-signin");
     } catch {
       // A binary that predates the module (an old dev build) throws the

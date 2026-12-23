@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { leaveScreen } from "@/lib/back";
 import { LEVER_LABEL_MAX, MAX_LEVERS } from "@four/core";
 
 import { field, fieldTint } from "@/components/fields";
 import { Body, Label } from "@/components/ui";
 import { SheetHandle } from "@/components/sheet";
-import { createLever } from "@/lib/levers";
+import { createLever, renameLever } from "@/lib/levers";
 import { pressFill, ripple } from "@/lib/press";
 import { cachedStatus, refreshStatus } from "@/lib/use-status";
 import { color, radius, size, space, TAP } from "@/theme";
@@ -27,8 +28,17 @@ import { color, radius, size, space, TAP } from "@/theme";
 export default function AddLeverSheet() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  /**
+   * With a `rename` id this is the rename sheet: same field, same limits, the
+   * lever's own name in it. The key never changes, so history is untouched —
+   * see `renameLever`. Reached by tapping a wobbling lever on the dashboard.
+   */
+  const { rename } = useLocalSearchParams<{ rename?: string }>();
   const [status] = useState(cachedStatus);
-  const [label, setLabel] = useState("");
+  const target = rename
+    ? status?.levers.find((l) => l.id === rename)
+    : undefined;
+  const [label, setLabel] = useState(target?.label ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,9 +47,13 @@ export default function AddLeverSheet() {
 
   async function add() {
     if (!userId || !label.trim() || busy) return;
+    // Unchanged is a cancel, not a write.
+    if (target && label.trim() === target.label) return leaveScreen(router);
     setBusy(true);
     setError(null);
-    const result = await createLever(userId, label);
+    const result = target
+      ? await renameLever(userId, target.id, label)
+      : await createLever(userId, label);
     if (!result.ok) {
       setBusy(false);
       return setError(result.error);
@@ -47,18 +61,16 @@ export default function AddLeverSheet() {
 
     // Push the new lever into the shared status BEFORE dismissing.
     //
-    // This used to rely on the dashboard refetching when it regained focus.
-    // That stopped being true when focus refreshes started skipping a recent
-    // load, and the symptom was the worst kind: the lever really was saved, so
-    // nothing looked broken — it just took until the next refetch to appear.
-    // Nothing here may depend on another screen deciding to reload.
+    // A focus refresh skips a recent load, so relying on the dashboard to
+    // refetch would leave a saved lever invisible until the next one. Nothing
+    // here may depend on another screen deciding to reload.
     await refreshStatus().catch(() => {
       // The write succeeded; only the reload failed. Dismiss anyway rather
       // than trap someone in a sheet over a lever that already exists — the
       // dashboard's own next refresh will pick it up.
     });
     setBusy(false);
-    router.back();
+    leaveScreen(router);
   }
 
   return (
@@ -74,10 +86,11 @@ export default function AddLeverSheet() {
       }}
     >
       <SheetHandle />
-      <Label>add a lever</Label>
+      <Label>{target ? "rename lever" : "add a lever"}</Label>
       <Body tone="mute" style={{ fontSize: size.xs }}>
-        One more small real thing that keeps a day up. {MAX_LEVERS} is the
-        maximum — you have {count}.
+        {target
+          ? "Every day you logged it stays exactly as it is — only the name changes."
+          : `One more small real thing that keeps a day up. ${MAX_LEVERS} is the maximum — you have ${count}.`}
       </Body>
 
       <TextInput
@@ -118,7 +131,9 @@ export default function AddLeverSheet() {
           opacity: !label.trim() || busy ? 0.4 : 1,
         })}
       >
-        <Label style={{ color: color.ink }}>{busy ? "…" : "add"}</Label>
+        <Label style={{ color: color.ink }}>
+          {busy ? "…" : target ? "save" : "add"}
+        </Label>
       </Pressable>
     </View>
   );

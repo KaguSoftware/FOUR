@@ -8,14 +8,14 @@ import { color, radius, size, space, TAP } from "@/theme";
 /**
  * The three weights a button can carry.
  *
- * `default` is the app's own button and the only one that existed until
- * 2026-08-04. The other two exist because the sign-in screen has to say three
- * different things at once and a single shape could only say one:
+ * `default` is the app's own button. The other two exist because the sign-in
+ * screen has to say three different things at once and a single shape could
+ * only say one:
  *
  * - `subtle` — a real control that is deliberately NOT the main one. Same
  *   border and radius, one step quieter in text, and the shorter `TAP` height
- *   rather than `tall`'s 56. It replaced the two `TextButton`s on sign-in,
- *   which were 12px grey text with no box and read as a caption.
+ *   rather than `tall`'s 56. A `TextButton` there, 12px grey text with no
+ *   box, reads as a caption.
  * - `provider` — a third party's button, on their terms. White fill and dark
  *   text, because that is what Apple's own `WHITE` button gives us to match
  *   and what Google's four-colour mark needs under it. It is the one variant
@@ -31,11 +31,9 @@ const PROVIDER_INK = "#1f1f1f";
 /**
  * The button. One shape, everywhere.
  *
- * This exact Pressable — hairline `line-hi` border, `surface-hi` fill stepping
- * to `line` under the finger, an uppercase Label inside — existed as five
- * separate inline copies (sign-in, onboarding, add-lever, the lever manager,
- * proof) before it was a component, and the copies had already drifted on
- * disabled opacity. The register's button is quiet on purpose: no fill colour,
+ * Hairline `line-hi` border, `surface-hi` fill stepping to `line` under the
+ * finger, an uppercase Label inside. Use this rather than an inline copy, so
+ * no two buttons drift apart. The register's button is quiet on purpose: no fill colour,
  * no accent — every bright hue in this palette is reserved for status.
  *
  * `busy` renders the "…" the app uses instead of spinners, and disables.

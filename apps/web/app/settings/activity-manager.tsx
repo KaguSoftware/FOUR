@@ -19,9 +19,8 @@ import type { LeverRow } from "@/lib/system";
 /**
  * Activities, per lever — the things that have already worked.
  *
- * Until now these could only be CREATED, as a side effect of logging a lever
- * with a detail. A typo lived forever, the list grew without bound behind a
- * picker that showed three, and there was no way to see the rest of it.
+ * Logging a lever with a detail creates one; this is where they are seen,
+ * renamed, removed and kept within the cap.
  *
  * The cap has two halves and they are not symmetric, which is the thing to
  * understand before changing anything here:

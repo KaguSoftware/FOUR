@@ -6,7 +6,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useHeaderHeight } from "@react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 
 import { Button } from "@/components/button";
 import { field, fieldTint } from "@/components/fields";
@@ -33,12 +33,11 @@ import { color, space } from "@/theme";
  * the account — it is a speed bump that makes "I was just tapping" impossible
  * for the one action that cannot be walked back.
  *
- * It used to ask for the account's email address, which locked out the people
- * most likely to need this screen: sign in with Apple or Google and you may
- * never have been shown which address the account carries, so the gate demands
- * a string the user has no way to know. A flow Apple requires to exist cannot
- * be one a real user can be shut out of. `DELETE` is knowable by everyone,
- * unambiguous, and impossible to arrive at by accident.
+ * Not the account's email address: sign in with Apple or Google and you may
+ * never have been shown which address the account carries, so that gate would
+ * demand a string the user has no way to know. A flow Apple requires to exist
+ * cannot be one a real user can be shut out of. `DELETE` is knowable by
+ * everyone, unambiguous, and impossible to arrive at by accident.
  */
 /** Typed verbatim to arm the button. Uppercase so the match can be exact. */
 const CONFIRM_WORD = "DELETE";

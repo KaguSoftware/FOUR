@@ -32,11 +32,9 @@ const APP_DEEP_LINK = "uptime://";
 /**
  * What to change when the signals go flat.
  *
- * These used to read "machines up one notch" / "swap the session type", which
- * assumed everyone's levers were gym sessions. Levers are user-defined, so the
- * monitor cannot know what "harder" means for this person — the same reason
- * "food first" was removed from the takeover. These two name the system's own
- * vocabulary and never the content of a goal.
+ * Levers are user-defined, so the monitor cannot know what "harder" means for
+ * this person. These two name the system's own vocabulary and never the
+ * content of a goal.
  */
 const PLATEAU_SUGGESTIONS = [
   "same lever, different shape",
@@ -147,10 +145,8 @@ async function runPass({
   const uptimePct = total ? (up / total) * 100 : 0;
 
   // Ranked by what has actually worked — pinned first, then use_count, per
-  // the query above. This used to put the food lever first, on the principle
-  // that coming back must be lighter than starting; that cannot survive
-  // user-defined levers, since we have no way to know which of someone's
-  // levers is the light one. See takeover.tsx.
+  // the query above. No "lightest lever first": with user-defined levers there
+  // is no knowing which is light. See takeover.tsx.
   const playbook = (playbookRows ?? []).map((p) => p.label);
 
   /**

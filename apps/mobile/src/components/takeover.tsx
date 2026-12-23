@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { rankActivities, type Interval } from "@four/core";
 import { TextButton } from "./button";
@@ -12,7 +13,7 @@ import type { LeverRow, PlaybookItem } from "@/lib/status";
 /**
  * Re-entry. Replaces the whole screen at three or more days down.
  *
- * Every rule here is deliberate and each one survives the port:
+ * Every rule here is deliberate:
  *   - **No uptime figure.** It is at its worst exactly now; showing it is
  *     counterproductive.
  *   - **No zero anywhere.** The last completed run is reported with its final
@@ -26,10 +27,10 @@ import type { LeverRow, PlaybookItem } from "@/lib/status";
  */
 export type TakeoverRefs = {
   /** The whole screen's content. */
-  content?: RefObject<View | null>;
+  content?: RefObject<ViewInstance | null>;
   /** Everything on it that logs: the playbook and the levers. */
-  actions?: RefObject<View | null>;
-  levers?: RefObject<View | null>;
+  actions?: RefObject<ViewInstance | null>;
+  levers?: RefObject<ViewInstance | null>;
 };
 
 export function Takeover({
@@ -58,19 +59,16 @@ export function Takeover({
   onHowItWorks?: () => void;
   refs?: TakeoverRefs;
   /** Both for the spotlight — see `Screen`. */
-  scrollRef?: RefObject<ScrollView | null>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   scrollEnabled?: boolean;
 }) {
   const insets = useSafeAreaInsets();
 
-  // Ranked by what has actually worked for this person. This used to put the
-  // food lever first, on the principle that coming back must be lighter than
-  // starting; that cannot survive user-defined levers, since we have no way to
-  // know which of someone's levers is the light one.
+  // Ranked by what has actually worked for this person. There is no "lightest
+  // lever first": with user-defined levers there is no knowing which is light.
   //
-  // Ranked in core — the query is deliberately unordered now, because this and
-  // the log sheet and the browser all sorting for themselves is how the "top
-  // three" came to mean two different things. It also drops archived rows,
+  // Ranked in core, from a deliberately unordered query, so this, the log
+  // sheet and the browser agree on the "top three". It also drops archived rows,
   // which the loader returns for the editor's retired list.
   const options = rankActivities(playbook).slice(0, 3);
 

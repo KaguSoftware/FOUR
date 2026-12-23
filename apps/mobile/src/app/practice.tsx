@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import type { ScrollViewInstance, ViewInstance } from "react-native";
 import Animated, { FadeInUp, SlideInDown } from "react-native-reanimated";
 import {
   SafeAreaInsetsContext,
@@ -90,8 +92,8 @@ import { color, radius, size, space, TAP } from "@/theme";
  * Both show the same component the route does.
  */
 
-/** One day of the month, in ms. Thirty of them is the twelve-second month. */
-const DAY_MS = 400;
+/** One day of the month, in ms. Thirty of them is a three-second month. */
+const DAY_MS = 100;
 /** Room kept under the wall for the card, so neither covers the other. */
 const WALL_FOOT = 96;
 
@@ -225,28 +227,41 @@ export default function PracticeScreen() {
     return () => clearInterval(tick);
   }, [state.playing, reduce, set]);
 
+  /** One day further, on top of the ticking. The month keeps playing. */
+  const skipDay = useCallback(
+    () =>
+      set((p) =>
+        !p.playing
+          ? p
+          : p.wallDay >= PRACTICE_MONTH_DAYS - 1
+            ? { ...p, wallDay: PRACTICE_MONTH_DAYS, playing: false }
+            : { ...p, wallDay: p.wallDay + 1 },
+      ),
+    [set],
+  );
+
   // --- what the spotlight can point at -------------------------------------
 
-  const homeScroll = useRef<ScrollView>(null);
-  const takeoverScroll = useRef<ScrollView>(null);
-  const historyScroll = useRef<ScrollView>(null);
+  const homeScroll = useRef<ScrollViewInstance>(null);
+  const takeoverScroll = useRef<ScrollViewInstance>(null);
+  const historyScroll = useRef<ScrollViewInstance>(null);
 
-  const hero = useRef<View>(null);
-  const levers = useRef<View>(null);
-  const badge = useRef<View>(null);
-  const grid = useRef<View>(null);
-  const todayCell = useRef<View>(null);
-  const missedCell = useRef<View>(null);
-  const slider = useRef<View>(null);
-  const bars = useRef<View>(null);
-  const months = useRef<View>(null);
-  const day = useRef<View>(null);
-  const wall = useRef<View>(null);
-  const scrub = useRef<View>(null);
-  const alert = useRef<View>(null);
-  const takeover = useRef<View>(null);
-  const takeoverLevers = useRef<View>(null);
-  const anchors: Record<PracticeAnchor, RefObject<View | null>> = {
+  const hero = useRef<ViewInstance>(null);
+  const levers = useRef<ViewInstance>(null);
+  const badge = useRef<ViewInstance>(null);
+  const grid = useRef<ViewInstance>(null);
+  const todayCell = useRef<ViewInstance>(null);
+  const missedCell = useRef<ViewInstance>(null);
+  const slider = useRef<ViewInstance>(null);
+  const bars = useRef<ViewInstance>(null);
+  const months = useRef<ViewInstance>(null);
+  const day = useRef<ViewInstance>(null);
+  const wall = useRef<ViewInstance>(null);
+  const scrub = useRef<ViewInstance>(null);
+  const alert = useRef<ViewInstance>(null);
+  const takeover = useRef<ViewInstance>(null);
+  const takeoverLevers = useRef<ViewInstance>(null);
+  const anchors: Record<PracticeAnchor, RefObject<ViewInstance | null>> = {
     hero,
     levers,
     badge,
@@ -342,8 +357,15 @@ export default function PracticeScreen() {
         ) : undefined
       }
       cue={step.act?.cue}
+      // Once the month has played, the slider is the user's: leave the hole
+      // uncovered so the first touch on it lands.
+      live={step.anchor === "scrub" && !playing}
       counter={stepCounter(steps, index)}
       onNext={doing || playing ? undefined : next}
+      // While the month plays, a tap on the screen jumps one day ahead and
+      // leaves it playing. Not when idle: there it keeps its default of
+      // moving to the next step.
+      onScrim={playing ? skipDay : undefined}
       nextLabel={nextLabel}
       onSkip={
         doing || playing
@@ -360,7 +382,7 @@ export default function PracticeScreen() {
         step.act
           ? `${step.act.say} to continue, or skip this step`
           : playing
-            ? "or skip this step"
+            ? "tap the screen to jump a day ahead, or skip this step"
             : `tap ${nextLabel} to continue`
       }
     />
@@ -391,6 +413,9 @@ export default function PracticeScreen() {
         message={PRACTICE_WORD}
         wallRef={wall}
         groupRef={scrub}
+        // The wall is inside the uncovered area, so a tap on it would land on
+        // nothing. It moves on instead; only the slider itself is for dragging.
+        onWallPress={step.anchor === "scrub" && !playing ? next : undefined}
         foot={WALL_FOOT}
         footer={
           <Slider
@@ -398,6 +423,7 @@ export default function PracticeScreen() {
             minimumValue={0}
             maximumValue={PRACTICE_MONTH_DAYS}
             step={1}
+            disabled={playing}
             value={state.wallDay}
             onValueChange={(value) =>
               set((p) => ({ ...p, wallDay: Math.round(value) }))
@@ -467,7 +493,7 @@ export default function PracticeScreen() {
       <View style={[styles.banner, { paddingTop: insets.top }]}>
         <Body style={{ flex: 1, fontSize: size.xs }}>{PRACTICE_BANNER}</Body>
         <TextButton
-          title={id === "first" ? "skip tutorial" : "exit"}
+          title={id === "first" ? "skip tutorial" : "Exit"}
           onPress={() => leave(false)}
         />
       </View>
@@ -563,7 +589,7 @@ function DayPanel({
   onClose,
 }: {
   children: ReactNode;
-  panelRef: RefObject<View | null>;
+  panelRef: RefObject<ViewInstance | null>;
   reduce: boolean;
   onClose?: () => void;
 }) {
@@ -617,7 +643,9 @@ function ActivitiesPanel({
 }) {
   const insets = useSafeAreaInsets();
   const io = useRef({ read, write });
-  io.current = { read, write };
+  useLayoutEffect(() => {
+    io.current = { read, write };
+  }, [read, write]);
 
   const api = useMemo<ActivityApi>(() => {
     const rows = () =>

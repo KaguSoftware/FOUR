@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import type { ViewInstance } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -98,7 +99,7 @@ function firstLogged(entries: readonly Entry[]): string | null {
 }
 
 /** Particular days a tutorial wants to point at, by date. */
-export type CellRefs = ReadonlyMap<string, RefObject<View | null>>;
+export type CellRefs = ReadonlyMap<string, RefObject<ViewInstance | null>>;
 
 export function DayGrid({
   entries,
@@ -135,14 +136,12 @@ export function DayGrid({
   /**
    * The cell size, measured once and floored to a whole pixel.
    *
-   * **`flex: 1` + `aspectRatio: 1` is what made the rows drift.** Ten cells and
-   * nine 6pt gaps divide a phone's content width into a FRACTIONAL cell — 29.6pt
-   * at 390, 30.8 at 402, 33.4 at 428. Flex happily lays those out at sub-pixel
-   * widths, but `aspectRatio` then derives each cell's HEIGHT from its own
-   * fractional width and the platform rounds that to the pixel grid
-   * independently per cell. The rows ended up a fraction of a point apart and
-   * offset differently from one another, which reads exactly as the owner
-   * described it: rows shifted left and right. Reported on device 2026-08-04.
+   * **`flex: 1` + `aspectRatio: 1` makes the rows drift.** Ten cells and nine
+   * 6pt gaps divide a phone's content width into a FRACTIONAL cell — 29.6pt at
+   * 390, 30.8 at 402, 33.4 at 428. Flex lays those out at sub-pixel widths, but
+   * `aspectRatio` then derives each cell's HEIGHT from its own fractional width
+   * and the platform rounds that to the pixel grid independently per cell, so
+   * the rows end up offset from one another: shifted left and right.
    *
    * Measuring once and flooring gives every cell in every row the identical
    * integer box, so the three rows cannot disagree. The remainder (under 10pt)
@@ -164,8 +163,8 @@ export function DayGrid({
    * whatever happens to fit — and with a measured, fractional cell width, ten
    * cells plus nine gaps can total a hair MORE than the container after
    * rounding, so the tenth wraps and the grid silently renders nine across.
-   * That shipped once. Rows are explicit now and the cells size themselves with
-   * `flex: 1`, which fills the width exactly and cannot round wrong.
+   * With explicit rows the cells size themselves with `flex: 1`, which fills
+   * the width exactly and cannot round wrong.
    */
   const rows: string[][] = [];
   for (let i = 0; i < cells.length; i += TRAILING_COLS) {
@@ -474,7 +473,7 @@ function DayCell({
   onPress,
   cellRef,
 }: {
-  cellRef?: RefObject<View | null>;
+  cellRef?: RefObject<ViewInstance | null>;
   date: string;
   fill: string | null;
   isToday: boolean;
@@ -597,7 +596,7 @@ function TodayCell({
   onPress,
   cellRef,
 }: {
-  cellRef?: RefObject<View | null>;
+  cellRef?: RefObject<ViewInstance | null>;
   fill: string | null;
   date: string;
   /** See `DayCell`. Home measures; History flexes. */
@@ -617,14 +616,16 @@ function TodayCell({
   useFocusEffect(
     useCallback(() => {
       if (reduceMotion) return;
-      phase.value = withRepeat(
-        withTiming(1, { duration: MARCH_MS, easing: Easing.linear }),
-        -1,
-        false,
+      phase.set(
+        withRepeat(
+          withTiming(1, { duration: MARCH_MS, easing: Easing.linear }),
+          -1,
+          false,
+        ),
       );
       return () => {
         cancelAnimation(phase);
-        phase.value = 0;
+        phase.set(0);
       };
     }, [phase, reduceMotion]),
   );

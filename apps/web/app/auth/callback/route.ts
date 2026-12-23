@@ -7,10 +7,10 @@ import { safePath } from "@/lib/safe-path";
  * Magic-link landing. Exchanges the code for a session, then honours the
  * `next` param so a deep link from a Telegram page survives sign-in.
  *
- * Every failure used to leave here as "link expired". That is one real cause
- * among many — a provider refusing consent, a misconfigured redirect and a
- * genuinely stale link all arrived wearing the same label, which makes the
- * screen actively misleading and the logs useless. Each now reports itself.
+ * Each failure reports itself rather than all leaving as "link expired": a
+ * provider refusing consent, a misconfigured redirect and a genuinely stale
+ * link are different causes, and one label for all of them makes the screen
+ * misleading and the logs useless.
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;

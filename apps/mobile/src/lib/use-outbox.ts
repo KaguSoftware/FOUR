@@ -31,15 +31,24 @@ export function useOutbox(
   // Guards against two flushes overlapping — a foreground event and a network
   // event often arrive together, and both would send the same item.
   const flushing = useRef(false);
+  /** A tap that arrived while a flush was running, and so was not drained. */
+  const missed = useRef(false);
 
   const drain = useCallback(async () => {
-    if (!userId || flushing.current) return;
+    if (!userId) return;
+    if (flushing.current) {
+      missed.current = true;
+      return;
+    }
     flushing.current = true;
+    missed.current = false;
+    let again = false;
     try {
-      const before = outboxStore.get();
-      if (before.length === 0) return;
+      if (outboxStore.get().length === 0) return;
 
-      const after = await flush(userId);
+      // What was sent. The queue itself is read live, because taps keep
+      // arriving while this runs.
+      const settled = await flush(userId);
 
       // **Reload BEFORE publishing the shrunken queue.**
       //
@@ -51,12 +60,24 @@ export function useOutbox(
       //
       // Holding the overlay until the truth has actually landed makes the two
       // agree at the moment of the swap, so nothing visibly changes twice.
-      if (after.length < before.length) await onFlushed();
-      commitFlushed(after);
+      if (settled.length > 0) await onFlushed();
+      commitFlushed(settled);
+
+      // Something was tapped mid-flush. Its own drain call was turned away
+      // above, and `commitFlushed` may publish nothing, so nothing else would
+      // send it. Only after progress: a flush that sent nothing is offline,
+      // and retrying it at once is the loop `commitFlushed` exists to avoid.
+      again =
+        settled.length > 0 && missed.current && outboxStore.get().length > 0;
     } finally {
       flushing.current = false;
     }
+    if (again) void drainRef.current();
   }, [userId, onFlushed]);
+  const drainRef = useRef(drain);
+  useEffect(() => {
+    drainRef.current = drain;
+  }, [drain]);
 
   useEffect(() => {
     if (!userId) return;
@@ -89,9 +110,8 @@ export function useOutbox(
   // instantly and then sit unsent until the app happened to background or the
   // network blinked.
   //
-  // It cannot spin: a flush that sends nothing returns the identical array, and
-  // the store suppresses a set to a value it already holds, so no notification
-  // and no re-run.
+  // It cannot spin: a flush that sends nothing makes `commitFlushed` publish
+  // nothing, so there is no notification and no re-run.
   useEffect(() => {
     if (queue.length > 0) drain();
   }, [queue, drain]);
@@ -101,11 +121,18 @@ export function useOutbox(
    *
    * The queue write is synchronous, so the caller's next render already shows
    * the tap. Sending is what happens afterwards, whenever it can.
+   *
+   * `keepDetail` is a plain tap: see `OutboxItem.keepDetail`.
    */
   const write = useCallback(
-    (lever: string, op: "log" | "undo", detail: string | null) => {
+    (
+      lever: string,
+      op: "log" | "undo",
+      detail: string | null,
+      opts?: { keepDetail?: boolean },
+    ) => {
       if (!userId) return;
-      queueWrite(userId, lever, op, detail);
+      queueWrite(userId, lever, op, detail, opts);
       drain();
     },
     [userId, drain],

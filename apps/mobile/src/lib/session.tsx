@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, startSessionAutoRefresh } from "./supabase";
 import { clearStatusCache } from "./use-status";
@@ -52,9 +59,7 @@ async function fetchOnboarded(userId: string): Promise<boolean> {
  * `getSession()` reads the keychain and asks nobody, so a session whose user
  * has been deleted still looks perfectly valid: the gate lets them in, decides
  * they are un-onboarded (the `system_state` row went with the user), and parks
- * them on a screen where every write fails. That is not hypothetical — the
- * owner deleted their own auth row mid-setup on 2026-07-30 and the app trapped
- * them in "Could not save that. Try again." with no exit.
+ * them on a screen where every write fails, with no exit.
  *
  * `getUser()` asks the server, so it is the only thing that can tell the
  * difference. **Only an explicit auth rejection counts.** A network failure
@@ -78,7 +83,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // change — resubscribing would tear down and rebuild the listener mid-flight.
   const currentUserId = session?.user.id;
   const userIdRef = useRef(currentUserId);
-  userIdRef.current = currentUserId;
+  // After commit, not during render: React Compiler may skip or repeat a
+  // render, and the listener only ever runs after one has committed.
+  useLayoutEffect(() => {
+    userIdRef.current = currentUserId;
+  }, [currentUserId]);
 
   useEffect(() => {
     startSessionAutoRefresh();

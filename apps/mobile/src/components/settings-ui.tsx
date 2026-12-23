@@ -17,12 +17,7 @@ const android = Platform.OS === "android";
 /**
  * The vocabulary Settings is written in.
  *
- * Settings used to be one page holding everything, and it read as a wall:
- * six blocks separated by a 24 / hairline / 24 sandwich, led by a two-value
- * setting rendered as two full explanatory cards. Almost nothing was above the
- * fold and nothing suggested where anything was.
- *
- * It is now an index of four groups that push into their own screens. The
+ * Settings is an index of four groups that push into their own screens. The
  * transitions are the platform's — a native stack, so the slide, the back
  * button, the edge-swipe and the header all come from the OS rather than being
  * animated by hand. That is the same rule the tab bar and the sheets follow.
@@ -38,8 +33,8 @@ const android = Platform.OS === "android";
  * ABOVE the glyphs — TextKit pins the baseline to the bottom of the line box.
  * Inside a vertically-centered row that skew is visible: the label rides a few
  * pixels low while a Switch or picker beside it is genuinely centered, so
- * every toggle looked misaligned with its own label (reported on device,
- * 2026-07-29). A line box close to the glyph height centers cleanly — the same
+ * every toggle looks misaligned with its own label. A line box close to the
+ * glyph height centers cleanly — the same
  * reason `Segmented` sets no lineHeight at all. Prose (`Note`) keeps the
  * reading leading; this is for single-line row text only.
  *
@@ -90,13 +85,11 @@ export function RowRule() {
 /**
  * A row that opens a screen.
  *
- * `router.push` in `onPress`, NOT `Link asChild`. The Link version shipped and
- * rendered every one of these rows as an unstyled column — title, value and
- * chevron stacked, no padding — because `asChild` cloning does not survive a
- * function-form `style` on the child Pressable: the function is dropped rather
- * than invoked, and with it every declared style. `ValueRow` (plain View) and
- * `ActionRow` (plain Pressable) were fine on the same screen, which is what
- * narrowed it. The link role in the accessibility tree is kept by hand.
+ * `router.push` in `onPress`, NOT `Link asChild`. `asChild` cloning does not
+ * survive a function-form `style` on the child Pressable: the function is
+ * dropped rather than invoked, and with it every declared style, so each row
+ * renders as an unstyled column. The link role in the accessibility tree is
+ * kept by hand.
  *
  * ## Two layouts, one row
  *

@@ -58,9 +58,8 @@ export function DayDetailView({
               }}
             >
               <Body tone="ink">{l.label}</Body>
-              {/* One line per thing done, rather than one run-on string.
-                  Logging "treadmill" and then "walk" used to render as
-                  `treadmill · walk`, which read as a single activity with an
+              {/* One line per thing done, rather than one run-on string:
+                  `treadmill · walk` reads as a single activity with an
                   invented name instead of the two things it actually was.
 
                   The lever is still listed ONCE however many actions it holds

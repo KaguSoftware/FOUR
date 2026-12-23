@@ -1,5 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { readGuide, type GuideId, type GuideRecord } from "@four/core";
+import {
+  addDays,
+  calendarDate,
+  readGuide,
+  type GuideId,
+  type GuideRecord,
+} from "@four/core";
 
 import { createStore } from "./store";
 
@@ -11,8 +17,8 @@ import { createStore } from "./store";
  * question: a new phone deserves the introduction once even for an old
  * account. Keyed per user, so a shared device teaches each account once.
  *
- * The rules — what counts as day 2, which hint is due, how the old tour's flag
- * is read — are in `@four/core/tutorial`, where they are tested. This file is
+ * The rules — what counts as day 2, which hint is due, how the `tour.v1` flag
+ * of earlier builds is read — are in `@four/core/tutorial`, where they are tested. This file is
  * storage and who gets told.
  *
  * **In memory first, AsyncStorage behind it**, like the outbox. A dismissed
@@ -75,6 +81,50 @@ export function markSeen(id: GuideId) {
       seen: { ...loaded.record.seen, [id]: new Date().toISOString() },
     },
   };
+  guideStore.set(next);
+  persist(next);
+}
+
+/**
+ * DEVELOPMENT ONLY: make the tutorial clock read as day `day`, without waiting.
+ *
+ * Moves this device's recorded first-run date back so "today" is day N, and
+ * forgets which hints were seen so the ones due on that day show again. The
+ * introduction is left as seen. Nothing but the device's tutorial record
+ * changes: no entry is written, and the real date and every uptime figure are
+ * untouched — which changing the phone's clock would not guarantee.
+ *
+ * Called only from a row that renders when `__DEV__` is true, so a release
+ * build never reaches it.
+ */
+export function devSetGuideDay(day: number) {
+  const loaded = guideStore.get();
+  if (!loaded) return;
+  const { first, full } = loaded.record.seen;
+  const next: Loaded = {
+    userId: loaded.userId,
+    record: {
+      firstRun: addDays(calendarDate(new Date()), -(Math.max(day, 1) - 1)),
+      seen: {
+        ...(first ? { first } : {}),
+        ...(full ? { full } : {}),
+      },
+    },
+  };
+  hintShown.set(false);
+  guideStore.set(next);
+  persist(next);
+}
+
+/** DEVELOPMENT ONLY: forget everything, so the introduction plays again. */
+export function devResetGuide() {
+  const loaded = guideStore.get();
+  if (!loaded) return;
+  const next: Loaded = {
+    userId: loaded.userId,
+    record: { firstRun: calendarDate(new Date()), seen: {} },
+  };
+  hintShown.set(false);
   guideStore.set(next);
   persist(next);
 }

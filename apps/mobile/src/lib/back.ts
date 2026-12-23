@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useCallback } from "react";
 import { BackHandler, Platform } from "react-native";
+import { useFocusEffect } from "expo-router";
 
 /**
  * Android's Back, for a screen that holds its own steps.
@@ -27,11 +28,37 @@ import { BackHandler, Platform } from "react-native";
  * **iOS mounts nothing.** There is no hardware Back there, the listener would
  * never fire, and `BackHandler` on iOS is a documented no-op — but not
  * subscribing at all is the honest version.
+ *
+ * **Only while the screen is focused.** Tabs stay mounted when you leave them,
+ * and a sheet pushed over Home leaves Home mounted underneath. A handler that
+ * kept listening there would take Back from whatever is actually on screen:
+ * Back on Home would dismiss, unseen, a hint left open on History.
  */
 export function useAndroidBack(handler: () => boolean) {
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", handler);
-    return () => sub.remove();
-  }, [handler]);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", handler);
+      return () => sub.remove();
+    }, [handler]),
+  );
+}
+
+/**
+ * Close the current screen, once, safely.
+ *
+ * A bare `router.back()` raises "GO_BACK was not handled by any navigator" when
+ * there is nothing to go back to — which is exactly what a second press on a
+ * button that closes its screen produces while the first is still working: the
+ * first pop has landed, so the second has no screen to leave. It is a
+ * development-only warning, but it is also a real double dismissal. Falling
+ * back to home makes the worst case a no-op rather than a stray pop.
+ */
+export function leaveScreen(router: {
+  canGoBack: () => boolean;
+  back: () => void;
+  replace: (href: "/") => void;
+}) {
+  if (router.canGoBack()) router.back();
+  else router.replace("/");
 }

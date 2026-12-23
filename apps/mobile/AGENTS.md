@@ -1,22 +1,23 @@
 # Expo HAS CHANGED
 
-**This app targets Expo SDK 54.** Read the exact versioned docs at
-https://docs.expo.dev/versions/v54.0.0/ before writing any code.
+**This app targets Expo SDK 58** (React Native 0.88, React 19.3). Read the
+exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before writing
+any code.
 
 **And trust the installed type definitions over the docs.** The prose docs and
 any summary of them lag the package, and a doc lookup has already handed back a
 confidently wrong API on this project. Every fact below was confirmed by
-reading `apps/mobile/node_modules/expo-router/**/*.d.ts`.
+reading the `.d.ts` files under `node_modules` (hoisted to the repo root).
 
-## Why 54 and not the newest
+## SDK history
 
-The owner's phone runs **Expo Go SDK 54**, and Expo Go ships exactly one SDK at
-a time. The app was originally built on SDK 57 and deliberately moved back on
-2026-07-28 so it can run on real hardware today.
+Built on 57, moved back to 54 on 2026-07-28 so it could run in the owner's
+Expo Go, then moved to 58 on 2026-12-21. Expo Go stopped mattering on
+2026-07-31 (below): every test is a dev build, so the SDK is no longer tied to
+whatever Expo Go is installed.
 
-**Do not bump the SDK without checking what Expo Go the owner has.** If you do
-bump it, the notes below all need re-verifying — several of these APIs moved
-between 54 and 57.
+**Node:** React Native 0.88 supports Node `^22.13`, `^24.3` or `>=26`. Odd
+releases such as 25 are outside that range and npm warns on every install.
 
 ## ⚠ Expo Go no longer runs this app (2026-07-31)
 
@@ -94,8 +95,9 @@ Reusable pieces, so nothing re-invents them:
   so — it drives the raw `Vibrator` and needs the `VIBRATE` permission.
   `performAndroidHapticsAsync` does not, which is why `app.json` now blocks
   that permission outright. Do not reintroduce `impactAsync` on an Android path.
-- **`src/lib/back.ts`** — `useAndroidBack()`. Only for a screen running multiple
-  steps inside ONE route (onboarding, the walkthrough). Everything else is on a
+- **`src/lib/back.ts`** — `useAndroidBack()`. Listens only while its screen is
+  focused. For a screen running multiple steps inside ONE route (onboarding,
+  the tutorials), and for Home's edit mode and hints. Everything else is on a
   native stack and needs nothing. **`gestureEnabled: false` does not affect the
   Android Back button** — different mechanism — which is how Back used to
   abandon onboarding mid-setup.
@@ -175,42 +177,53 @@ a source with a full-canvas alpha renders as the white square everyone knows.
 - **Never read `someRef.current` inside a worklet.** A worklet copies what it
   closes over when the gesture is BUILT. `lever-buttons.tsx` did this, so a
   second drag began from the order before the first. Call a stable JS function
-  with `runOnJS` and read the ref in there.
+  with `scheduleOnRN` and read the ref in there.
 - **Never reorder the rendered children during a drag.** Moving the lifted
   view among its siblings ended the gesture at the first swap. Levers render in
   a fixed order and are placed by slot.
-- **One tap logs; tapping a lit lever opens `log.tsx`.** The sheet is no longer
-  on the logging path.
+- **A lever with no activities logs on one tap. One that has activities opens
+  `log.tsx`**, which asks which was done ("just mark it up" there counts every
+  activity as done), and so does any lever already lit today. A plain tap is
+  queued with `keepDetail`, so it never overwrites activities recorded for the
+  day on another device.
 
 ## Versions are not hand-picked
 
-`package.json` versions are transcribed from `expo@54`'s own
-`bundledNativeModules.json`. SDK 54 does **not** use one version number across
-all packages the way 57 does — `expo-router` is `~6.0.24`, `expo-constants` is
-`~18.0.13`. Guessing produces an unresolvable peer tree.
+`package.json` versions are transcribed from `expo@58`'s own
+`bundledNativeModules.json`. From SDK 57 on, Expo's own packages share the SDK's
+major (`expo-router` `~58.1.1`, `expo-constants` `~58.0.16`); third-party ones
+(`react-native-reanimated`, `react-native-gesture-handler`, …) keep their own.
+Guessing produces an unresolvable peer tree.
 
-To change a dependency: `cd apps/mobile && npx expo install --fix`.
+To change a dependency: `cd apps/mobile && npx expo install --fix`, then
+`npx expo install --check` and `npx expo-doctor`, both of which pass on
+2026-12-21.
 
-## SDK 54 facts
+## SDK 58 facts
 
 - **`Stack` comes from `expo-router/stack`.** It is the *native* stack, so
   native back buttons, native headers and the edge-swipe / predictive-back
   gesture come free — do not re-implement any of them. `Stack.Protected
   guard={…}` removes a branch from the navigation state entirely, which is the
   auth/onboarding gate.
-- **`expo-router` does NOT export `ThemeProvider` / `Theme` in v6.** Native
-  chrome is themed through the navigator's `screenOptions` instead, which is
-  what `src/app/_layout.tsx` does.
-- **Native tabs:** `NativeTabs`, plus `Icon` / `Label` / `Badge` / `VectorIcon`
-  as **top-level exports** of `expo-router/unstable-native-tabs` — they are not
-  `NativeTabs.Trigger.Icon` sub-components the way they are in 57.
-  `minimizeBehavior` and `blurEffect` do exist here, so the iOS 26 glass tab bar
-  works.
+- **expo-router 58 carries its own copy of React Navigation.** Import anything
+  from it through `expo-router/react-navigation`, **never** `@react-navigation/*`.
+  A separate package has separate contexts: `useHeaderHeight` from
+  `@react-navigation/elements` threw "Couldn't find the header height" on the
+  three settings screens that used it, because the stack provides the
+  bundled copy's context. That package was removed from the dependencies.
+- **`ThemeProvider` is exported again**, but not used: native chrome is themed
+  through the navigator's `screenOptions`, which is what `src/app/_layout.tsx`
+  does.
+- **Native tabs:** `NativeTabs` from `expo-router/unstable-native-tabs`, with
+  `NativeTabs.Trigger.Icon` / `.Label` / `.Badge` / `.VectorIcon` as
+  sub-components (in 54 they were top-level exports). `minimizeBehavior` and
+  `blurEffect` exist, so the iOS 26 glass tab bar works.
 - **Tab icons are per-platform.** `Icon` takes `sf` (SF Symbol by name) for iOS.
-  For Android it offers `drawable` — a native resource, which needs a prebuild
-  and therefore does **not** work in Expo Go — so we use `VectorIcon` with
-  `MaterialIcons` from `@expo/vector-icons`. There is no Material-Symbol-by-name
-  prop in 54; that (`md`) arrived in 57.
+  For Android it offers `src`, `md` (a Material Symbol by name) and `drawable`
+  (a native resource). We use `src` with `VectorIcon` and `MaterialIcons` from
+  `@expo/vector-icons`, the glyphs the tabs were designed with; `md` draws
+  different ones.
 - **`NativeTabs` `iconColor` and `labelStyle` MUST use the
   `{ default, selected }` form.** Given a flat value, they apply to the selected
   state too and **silently override `tintColor`** — the type docs say so
@@ -227,10 +240,27 @@ To change a dependency: `cd apps/mobile && npx expo install --fix`.
   shape while two stay flat reads as the other two being broken. `SFSymbol` is a
   typed union, so a wrong symbol name fails `tsc` rather than shipping a blank
   tab.
-- **`@expo/ui` on SDK 54 is `0.2.0-beta.9`** and has no universal components.
-  We do not use it. React Native's own `Switch` **is** the platform control —
-  a real `UISwitch` / Material switch — so nothing is lost.
-- **`expo-glass-effect` does not exist in SDK 54.**
+- **`@expo/ui` and `expo-glass-effect` are not used.** React Native's own
+  `Switch` **is** the platform control — a real `UISwitch` / Material switch.
+- **Gestures use the hook API** (`usePanGesture` and friends,
+  react-native-gesture-handler 3). The `Gesture.Pan()` builder still works but
+  is deprecated. Hook callbacks carry an explicit `"worklet"` directive.
+- **`scheduleOnRN(fn, ...args)` from `react-native-worklets`**, not
+  Reanimated's `runOnJS(fn)(...args)`, which is deprecated.
+- **The lint config includes React Compiler's rules** (`reactCompiler` is on in
+  `app.json`), and they are errors, not style:
+  - never read or write `ref.current` during render: write it in an effect, or
+    where the state it mirrors is set;
+  - never `setState` synchronously in an effect: derive the value, adjust it
+    during render, or set it from the async result;
+  - write shared values with `.set()` and read them with `.get()` anywhere
+    the compiler sees them (callbacks, gesture config), not `.value =`.
+- **`runtimeVersion` is `policy: "fingerprint"`.** It was `appVersion` with the
+  version unchanged, which would have sent SDK 58 JavaScript to installed SDK 54
+  builds through EAS Update. A native change now always means a new runtime.
+- **Edge-to-edge is always on.** `edgeToEdgeEnabled` and
+  `androidNavigationBar` are gone from `app.json` because SDK 58 no longer
+  reads them.
 - **Sheets are navigator-presented, not hand-drawn.** A route with
   `presentation: "formSheet"` + `sheetAllowedDetents: "fitToContents"` is a real
   `UISheetPresentationController`. See `src/app/log.tsx`.
@@ -286,7 +316,7 @@ Five changes; the traps worth knowing before touching any of them.
   phone. `react-native-svg` was already a dependency.
 - **`@react-native-community/slider` is a new native module.** Fine here —
   Expo Go already could not run this app — but it means an existing dev build
-  does not have it and has to be rebuilt. Version is SDK 54's own pin, from
+  does not have it and has to be rebuilt. Version is the SDK's own pin, from
   `bundledNativeModules.json`; never hand-pick it.
 - **The slider commits on `onSlidingComplete`, never `onValueChange`**, and
   carries `step={1}`. Left continuous, the platform hands back `63.42711` and

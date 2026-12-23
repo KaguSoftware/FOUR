@@ -4,8 +4,9 @@ import {
   StyleSheet,
   Text,
   View,
-  type ScrollView,
+  type ScrollViewInstance,
   type ScrollViewProps,
+  type ViewInstance,
 } from "react-native";
 import { type Entry, type MoodDay } from "@four/core";
 
@@ -18,15 +19,15 @@ import type { DerivedStatus, LeverRow } from "@/lib/status";
 import { color, size, space } from "@/theme";
 
 export type DashboardRefs = {
-  hero?: RefObject<View | null>;
-  grid?: RefObject<View | null>;
-  levers?: RefObject<View | null>;
+  hero?: RefObject<ViewInstance | null>;
+  grid?: RefObject<ViewInstance | null>;
+  levers?: RefObject<ViewInstance | null>;
   /** The whole mood section, then its two halves. */
-  mood?: RefObject<View | null>;
-  bars?: RefObject<View | null>;
-  slider?: RefObject<View | null>;
+  mood?: RefObject<ViewInstance | null>;
+  bars?: RefObject<ViewInstance | null>;
+  slider?: RefObject<ViewInstance | null>;
   /** The first lever's "+", in edit mode. */
-  badge?: RefObject<View | null>;
+  badge?: RefObject<ViewInstance | null>;
 };
 
 /**
@@ -54,6 +55,8 @@ export function DashboardView({
   editing,
   onEditingChange,
   onLever,
+  marks,
+  onRename,
   onAdd,
   onReorder,
   onArchive,
@@ -78,13 +81,17 @@ export function DashboardView({
   slammed?: boolean;
   headerRight?: ReactNode;
   refreshControl?: ScrollViewProps["refreshControl"];
-  scrollRef?: RefObject<ScrollView | null>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   scrollEnabled?: boolean;
   refs?: DashboardRefs;
   cellRefs?: CellRefs;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   onLever: (lever: LeverRow) => void;
+  /** Per lever key, one flag per activity: done today or not. */
+  marks?: Record<string, boolean[]>;
+  /** A lever tapped in edit mode. */
+  onRename?: (lever: LeverRow) => void;
   onAdd?: () => void;
   onReorder: (ids: string[]) => void;
   onArchive: (lever: LeverRow) => void;
@@ -183,6 +190,8 @@ export function DashboardView({
           levers={levers}
           todayLevers={todayLevers}
           onPress={onLever}
+          marks={marks}
+          onRename={onRename}
           onAdd={onAdd}
           onReorder={onReorder}
           onArchive={onArchive}

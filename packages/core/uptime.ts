@@ -13,9 +13,9 @@ export const UPTIME_WINDOW = 30;
  * When the day rolls over, if the account has not chosen otherwise.
  *
  * 04:00 rather than midnight, so a 01:30 session belongs to the day that just
- * ended rather than the one that technically started. It is a SETTING as of
- * 2026-08-04 (`system_state.day_boundary_hour`); this is the default every
- * account starts on and the fallback wherever the real value is not to hand.
+ * ended rather than the one that technically started. It is a SETTING
+ * (`system_state.day_boundary_hour`); this is the default every account
+ * starts on and the fallback wherever the real value is not to hand.
  */
 export const DAY_BOUNDARY_HOUR = 4;
 
@@ -48,12 +48,10 @@ export function clampBoundaryHour(hour: number): number {
 /**
  * A lever's stable key.
  *
- * Widened from `"gym" | "food"` on 2026-07-28 for user-defined levers. Nothing
- * in this module cares what a lever is called: `upDates` keys on distinct
- * DATES, never on lever identity, so every figure derived here — the window,
- * the run, the down count, the intervals, the all-time totals — is unchanged by
- * the widening. That is why custom levers cost one type change rather than a
- * rewrite.
+ * Any string: levers are user-defined. Nothing in this module cares what a
+ * lever is called: `upDates` keys on distinct DATES, never on lever identity,
+ * so every figure derived here — the window, the run, the down count, the
+ * intervals, the all-time totals — is the same whatever the levers are.
  *
  * The key is a slug and never changes once created; the human-facing label is
  * separate and freely renameable. See `levers.ts`.

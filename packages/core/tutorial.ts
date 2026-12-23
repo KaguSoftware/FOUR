@@ -1,7 +1,7 @@
 /**
  * The tutorials: what they say, in what order, and when a hint is due.
  *
- * Three layers, replacing one long first-run tour:
+ * Three layers:
  *
  * 1. `FIRST_STEPS` — three beats on the practice copy, the first time someone
  *    reaches the dashboard on a device. Logs nothing.
@@ -414,7 +414,7 @@ export const FULL_STEPS: readonly Step[] = [
     part: 4,
     screen: "home",
     anchor: "badge",
-    text: "tap + to add an activity: a note on what you did. it's optional. one tap still logs the day.",
+    text: "tap + to add an activity: a note on what you did. it's optional. a lever with no activities still logs on one tap. once it has some, a tap asks which one you did, or you can just mark it up.",
     act: { cue: "tap +", on: "activities", say: "tap add activity" },
     enter: editing,
   },
@@ -515,22 +515,13 @@ export const FULL_STEPS: readonly Step[] = [
     id: "7.2",
     part: 7,
     screen: "proof",
-    anchor: "wall",
+    anchor: "scrub",
     text: (p) =>
       p.playing
         ? "watch a month go by."
-        : "the cells that stay dark spell a message. it gets clearer as the month fills.",
+        : "the cells that stay dark spell a message. drag the day to move through the month yourself, or just press next.",
     plays: true,
     enter: (p, { reduce }) => playMonth(p, reduce),
-  },
-  {
-    id: "7.3",
-    part: 7,
-    screen: "proof",
-    anchor: "scrub",
-    text: "drag the day to move through the month yourself.",
-    act: { cue: "drag", on: "scrub", say: "move the day slider" },
-    enter: (p) => ({ ...p, wallDay: PRACTICE_MONTH_DAYS, playing: false }),
   },
 
   // 8. an outage
@@ -611,13 +602,21 @@ export const TOPIC_MENU: readonly { id: TopicId; title: string }[] = [
 ];
 
 /** A step of the full tutorial, reused on its own with a hint's words. */
-const only = (id: string, as: string, text?: string): Step => {
+const only = (id: string, as: string, text?: Step["text"]): Step => {
   const found = FULL_STEPS.find((s) => s.id === id) as Step;
   return { ...found, id: as, part: undefined, text: text ?? found.text };
 };
 
 export const TOPIC_STEPS: Record<TopicId, readonly Step[]> = {
-  logging: [FIRST_STEPS[1]],
+  // The first-open beat says "that's all logging is", which is true on day
+  // one and not once a lever has activities. Anyone can replay this topic
+  // later, so it says both halves.
+  logging: [
+    {
+      ...FIRST_STEPS[1],
+      text: "done one of these today? tap it. a lever with no activities logs on that tap. one with activities asks which you did, or you can just mark it up.",
+    },
+  ],
   editing: [
     only("4.1", "topic.edit", EDIT_HINT_HOLD),
     {
@@ -631,7 +630,15 @@ export const TOPIC_STEPS: Record<TopicId, readonly Step[]> = {
   ],
   mood: [only("5.1", "topic.mood", HINT_COPY.mood)],
   history: [only("6.1", "topic.history", HINT_COPY.history)],
-  proof: [only("7.2", "topic.proof", HINT_COPY.proof)],
+  // The month plays by itself, then the slider is the user's. Tapping
+  // anywhere moves past it, for someone who has seen enough.
+  proof: [
+    only("7.2", "topic.proof", (p) =>
+      p.playing
+        ? "watch a month go by."
+        : "drag the day to move through the month yourself, or tap anywhere to move on.",
+    ),
+  ],
   quiet: [
     only("8.3", "topic.alert"),
     only("8.4", "topic.recovery", HINT_COPY.recovery),

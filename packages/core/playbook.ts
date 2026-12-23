@@ -6,10 +6,8 @@
  * `(user, lever, label)` and surfaced as the chips in the lever sheet and in
  * the takeover.
  *
- * Until 2026-08-03 these could only ever be CREATED — written as a side effect
- * of logging a lever with a detail, never renamed, never removed, never
- * counted. A typo lived forever, and the list grew without bound behind a
- * picker that only ever showed three. This module is the rules that fixes.
+ * This module is the rules for renaming, removing, counting and capping them,
+ * so a typo does not live forever and the list does not grow without bound.
  *
  * Lives in core, and mirrors `levers.ts` deliberately: same shape of
  * validator, same shape of ceiling predicate, same reason. Two clients
@@ -48,6 +46,8 @@ export type ActivityRow = {
   last_used_at: string | null;
   is_pinned: boolean;
   archived: boolean;
+  /** When it was added. Absent from older queries and from the tutorial's samples. */
+  created_at?: string;
 };
 
 export type ActivityCheck = { ok: true } | { ok: false; reason: string };
@@ -148,6 +148,88 @@ export function rankActivities(
 }
 
 /**
+ * The orders a lever's activities can be shown in, and the one a person starts
+ * with. `custom` is the one they made themselves: the order they were added in,
+ * then whatever they have dragged.
+ */
+export type ActivityOrderMode =
+  | "custom"
+  | "az"
+  | "za"
+  | "used"
+  | "recent"
+  | "newest";
+
+/** Every order, as the menu lists them. */
+export const ACTIVITY_ORDER_MODES: readonly ActivityOrderMode[] = [
+  "custom",
+  "az",
+  "za",
+  "used",
+  "recent",
+  "newest",
+];
+
+/**
+ * A lever's activities in the order to LIST them, all of them. Archived rows
+ * are excluded.
+ *
+ * - `custom`: `custom` (ids, first to last) wins; anything not in it — added
+ *   since — follows in the order it was created, so a new activity lands at the
+ *   end. Ids that no longer exist are ignored.
+ * - `az`, `za`: alphabetical, and the reverse.
+ * - `used`: `rankActivities`.
+ * - `recent`: last done first; never done goes last.
+ * - `newest`: last added first.
+ *
+ * Deliberately not `rankActivities` by default. That order moves with use —
+ * doing an activity makes it the most used, so it jumped to the top, and the
+ * lever's ticks with it. A list you tick things off must stay where it was.
+ */
+export function orderActivities(
+  rows: readonly ActivityRow[],
+  mode: ActivityOrderMode = "custom",
+  custom: readonly string[] = [],
+): ActivityRow[] {
+  if (mode === "used") return rankActivities(rows);
+
+  const live = rows.filter((r) => !r.archived);
+  if (mode === "az") {
+    return live.slice().sort((a, b) => a.label.localeCompare(b.label));
+  }
+  if (mode === "za") {
+    return live.slice().sort((a, b) => b.label.localeCompare(a.label));
+  }
+  if (mode === "recent" || mode === "newest") {
+    // ISO timestamps compare as text, and "" sorts under all of them, so a row
+    // without one lands at the end.
+    const at = (r: ActivityRow) =>
+      (mode === "recent" ? r.last_used_at : r.created_at) ?? "";
+    return live
+      .slice()
+      .sort(
+        (a, b) =>
+          at(b).localeCompare(at(a)) || a.label.localeCompare(b.label),
+      );
+  }
+
+  const made = live
+    .slice()
+    .sort(
+      (a, b) =>
+        (a.created_at ?? "").localeCompare(b.created_at ?? "") ||
+        a.label.localeCompare(b.label),
+    );
+  const byId = new Map(made.map((r) => [r.id, r]));
+  const first = custom.flatMap((id) => {
+    const row = byId.get(id);
+    byId.delete(id);
+    return row ? [row] : [];
+  });
+  return [...first, ...made.filter((r) => byId.has(r.id))];
+}
+
+/**
  * Which activity an IMPLICIT create should retire, or null if it must not
  * retire anything.
  *
@@ -198,4 +280,35 @@ export function retireCandidate(
     }
     return a.label.localeCompare(b.label);
   })[0];
+}
+
+/** What logging one activity does to the playbook. See `planActivityUse`. */
+export type ActivityPlan =
+  /** It is already there: count the use, write nothing else. */
+  | { kind: "use"; row: ActivityRow }
+  /** New. Retire `retire` first, if there is one. */
+  | { kind: "create"; retire: ActivityRow | null }
+  /** New, with a full list and nothing safe to retire. The day still logs. */
+  | { kind: "skip" };
+
+/**
+ * What logging `label` should do, given ALL of a lever's rows, retired ones
+ * included.
+ *
+ * **An activity that exists is never inserted again, not even as an upsert.**
+ * The database cap is a BEFORE INSERT trigger and runs before the conflict is
+ * found, so upserting one of ten retired another to make room for nothing.
+ * Retired rows are looked at too: the name is taken by them as well, so making
+ * room for one would evict something and still add nothing.
+ */
+export function planActivityUse(
+  rows: readonly ActivityRow[],
+  label: string,
+): ActivityPlan {
+  const live = rows.filter((r) => !r.archived);
+  const row = findActivity(live, label) ?? findActivity(rows, label);
+  if (row) return { kind: "use", row };
+  if (canAddActivity(live.length)) return { kind: "create", retire: null };
+  const retire = retireCandidate(live, label);
+  return retire ? { kind: "create", retire } : { kind: "skip" };
 }

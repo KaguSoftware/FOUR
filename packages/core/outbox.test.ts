@@ -46,6 +46,44 @@ describe("enqueue", () => {
     expect(q).toHaveLength(2);
   });
 
+  describe("a plain tap (keepDetail)", () => {
+    const plain = (queued_at: number): OutboxItem => ({
+      ...item("gym", "log", queued_at),
+      keepDetail: true,
+    });
+
+    it("stays a plain tap when nothing is queued for that lever", () => {
+      const q = enqueue([], plain(1));
+      expect(q[0]).toMatchObject({ keepDetail: true, detail: null });
+    });
+
+    it("keeps the detail of a log the server has not seen yet", () => {
+      let q = enqueue([], { ...item("gym", "log", 1), detail: "treadmill" });
+      q = enqueue(q, plain(2));
+      expect(q).toHaveLength(1);
+      expect(q[0]).toMatchObject({
+        detail: "treadmill",
+        keepDetail: false,
+        queued_at: 2,
+      });
+    });
+
+    it("starts the day clean over a queued undo", () => {
+      let q = enqueue([], item("gym", "undo", 1));
+      q = enqueue(q, plain(2));
+      expect(q[0]).toMatchObject({ op: "log", detail: null, keepDetail: false });
+    });
+
+    it("does not change an explicit log or an undo", () => {
+      let q = enqueue([], plain(1));
+      q = enqueue(q, { ...item("gym", "log", 2), detail: "walk" });
+      expect(q[0]).toMatchObject({ detail: "walk" });
+      expect(q[0].keepDetail).toBeUndefined();
+      q = enqueue(q, item("gym", "undo", 3));
+      expect(q[0].op).toBe("undo");
+    });
+  });
+
   it("does not mutate the queue it was given", () => {
     const original: OutboxItem[] = [item("gym", "log")];
     enqueue(original, item("food", "log"));

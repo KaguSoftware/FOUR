@@ -5,7 +5,11 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from "react";
-import { AppState, type ScrollView, type View } from "react-native";
+import {
+  AppState,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import { useFocusEffect } from "expo-router";
 import {
   calendarDate,
@@ -127,8 +131,8 @@ export function Hint({
   onClose,
 }: {
   id: Exclude<HintId, "edit">;
-  target: RefObject<View | null>;
-  scrollRef?: RefObject<ScrollView | null>;
+  target: RefObject<ViewInstance | null>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   measureKey?: unknown;
   onClose: () => void;
 }) {
@@ -168,8 +172,8 @@ export function EditHint({
   levers,
   onClose,
 }: {
-  target: RefObject<View | null>;
-  scrollRef?: RefObject<ScrollView | null>;
+  target: RefObject<ViewInstance | null>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   editing: boolean;
   levers: number;
   onClose: () => void;
@@ -178,10 +182,12 @@ export function EditHint({
   const skip = useSkip(onClose);
   useBackCloses(onClose);
 
+  // "Has edit mode been entered yet", kept from the props during render
+  // rather than copied in an effect, which would render once with it wrong.
   const [held, setHeld] = useState(editing);
+  if (editing && !held) setHeld(true);
   useEffect(() => {
-    if (editing) setHeld(true);
-    else if (held) onClose();
+    if (!editing && held) onClose();
   }, [editing, held, onClose]);
 
   return (

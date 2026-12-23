@@ -9,16 +9,12 @@ const android = Platform.OS === "android";
 /**
  * A compact multiple-choice control.
  *
- * This exists because Settings was drowning: a two-value choice rendered as
- * stacked cards with full explanatory copy ate close to half the viewport.
- * Settings is for someone who already knows which value they want.
+ * For a two-value choice in Settings, which is for someone who already knows
+ * which value they want: stacked explanatory cards would eat half the screen.
  *
- * **Selection rests on three signals, not one.** Fill alone measured 1.10:1 on
- * the web version and was effectively invisible. The treatment is lifted from
- * the `Scale` control on the Proof screen, which is already measured — `line`
- * fill, a 2px `line-hi` border, and `ink` text at 11.37:1 — so this matches
- * something the app already ships rather than inventing a fourth
- * selected-state idiom.
+ * **Selection rests on three signals, not one.** Fill alone measures 1.10:1,
+ * which is invisible. So it is `line` fill, a 2px `line-hi` border, and `ink`
+ * text at 11.37:1.
  *
  * No colour: every bright hue in this palette is reserved for status.
  */
@@ -39,7 +35,7 @@ export function Segmented<T extends string>({
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
       // Android's group is CONNECTED — the segments share edges and the whole
-      // thing reads as one control. iOS keeps the separated pills it shipped.
+      // thing reads as one control. iOS uses separated pills.
       style={{ flexDirection: "row", gap: android ? 0 : space[2] }}
     >
       {options.map((option, i) => {
@@ -54,10 +50,8 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected: on }}
             accessibilityLabel={option.title}
             onPress={() => onChange(option.value)}
-            // This control had NO press feedback on either platform — the only
-            // answer to a tap was the selection moving. Android gets its
-            // ripple; iOS keeps the unchanged behaviour, where the selection
-            // change is immediate enough to serve as the acknowledgement.
+            // Android gets its ripple. On iOS the selection change is immediate
+            // enough to serve as the acknowledgement.
             android_ripple={ripple()}
             style={{
               flex: 1,
@@ -79,10 +73,9 @@ export function Segmented<T extends string>({
                     //
                     // In a connected group the border is not decoration — it
                     // is the outline of the whole control against the page AND
-                    // the divider between two segments. `line` measured
-                    // **1.35:1** against the unselected `surface` fill
-                    // (`check:contrast`, 2026-07-31), which is a group that
-                    // looks like one undivided button. `line-hi` is 3.09:1
+                    // the divider between two segments. `line` measures
+                    // **1.35:1** against the unselected `surface` fill, which
+                    // is a group that looks like one undivided button. `line-hi` is 3.09:1
                     // against `surface` and 3.33:1 against `bg`, so the
                     // outline reads on the page and the divider reads between
                     // segments. Selection is still carried by fill, text

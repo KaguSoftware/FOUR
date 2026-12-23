@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { ScrollViewInstance, TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Localization from "expo-localization";
 import {
@@ -52,15 +53,14 @@ const DEFAULT_REMINDER = "21:00:00";
  * material. Everything ornamental here is a day-grid cell: the step counter
  * is two cells, the four lever slots are the 2×2 block the app is named
  * after (lighting as they are named), and the notifications screen shows a
- * strip of days going quiet followed by a specimen of the actual alert.
- * Redesigned 2026-08-06 after the owner called the plain-prose version
- * "looks like HTML" — the brand's squares ARE the explanation now.
+ * strip of days going quiet followed by a specimen of the actual alert. The
+ * brand's squares ARE the explanation; plain prose alone reads as a web form.
  *
  * The first-open tutorial teaches the app itself moments later, on a practice
- * copy of it (`app/practice.tsx`). The ops register ("the pager", "down") stays out of the PROSE;
- * the one place it appears is inside the alert specimen, because that is
- * verbatim what will arrive on the lock screen and showing it beats
- * describing it.
+ * copy of it (`app/practice.tsx`). The ops register ("the pager", "down")
+ * stays out of the PROSE; the one place it appears is inside the alert
+ * specimen, because that is verbatim what will arrive on the lock screen and
+ * showing it beats describing it.
  *
  * Nothing is written until the last tap. A half-finished account cannot open
  * the app at all, so there is no intermediate state worth saving.
@@ -73,7 +73,7 @@ export default function OnboardingScreen() {
   const [reminderAt, setReminderAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const reduce = useReduceMotion();
 
   /**
@@ -82,10 +82,12 @@ export default function OnboardingScreen() {
    * the page it described, and the advance ticks the same haptic the tutorial
    * uses.
    */
-  const dirRef = useRef<1 | -1>(1);
+  // State, not a ref: it is read while rendering the page transition, and
+  // set in the same batch as the step, so both land in one render.
+  const [dir, setDir] = useState<1 | -1>(1);
   const go = useCallback(
     (n: number) => {
-      dirRef.current = n > step ? 1 : -1;
+      setDir(n > step ? 1 : -1);
       setError(null);
       nudged();
       setStep(n);
@@ -257,12 +259,12 @@ export default function OnboardingScreen() {
           entering={
             reduce
               ? undefined
-              : (dirRef.current === 1 ? FadeInRight : FadeInLeft).duration(240)
+              : (dir === 1 ? FadeInRight : FadeInLeft).duration(240)
           }
           exiting={
             reduce
               ? undefined
-              : (dirRef.current === 1 ? FadeOutLeft : FadeOutRight).duration(
+              : (dir === 1 ? FadeOutLeft : FadeOutRight).duration(
                   160,
                 )
           }
@@ -270,7 +272,7 @@ export default function OnboardingScreen() {
         {step === 0 && (
           <>
             <Text style={heading}>
-              four things you&apos;d like to do every day. do any{" "}
+              a few things you&apos;d like to do every day. do any{" "}
               <Text style={{ fontFamily: "Inter_500Medium" }}>one</Text> and
               the day counts.
             </Text>
@@ -493,7 +495,7 @@ function SlotGrid({
   onChange: (next: string[]) => void;
 }) {
   const reduce = useReduceMotion();
-  const inputs = useRef<(TextInput | null)[]>([]);
+  const inputs = useRef<(TextInputInstance | null)[]>([]);
   const [focused, setFocused] = useState<number | null>(null);
   const [visible, setVisible] = useState(MIN_START_LEVERS);
 

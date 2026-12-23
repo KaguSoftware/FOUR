@@ -8,9 +8,8 @@ import { AccessibilityInfo } from "react-native";
  * guidelines require honouring it, and `PRODUCT.md` lists it as a guarantee
  * owed on both regardless of anything else — it is not a nice-to-have here.
  *
- * This lived inline in the day grid's today-cell, which was the only animation
- * in the app that respected it. Anything else that moves has to ask the same
- * question, so it is one hook now rather than a pattern to remember.
+ * Anything that moves has to ask this, so it is one hook rather than a pattern
+ * to remember.
  *
  * **Subscribes, does not just read.** The setting can be changed while the app
  * is open — Android puts it in the notification-shade quick settings — and an

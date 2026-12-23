@@ -1,10 +1,7 @@
 /**
  * The daily mood reading, and the face that draws it.
  *
- * Replaces the two 1–5 scales (energy, sleep) that used to live on `/proof`.
- * Those asked two questions on a screen you had to navigate to, and answered
- * neither for anyone who did not go looking. One slider on Home, next to the
- * levers, is the same reading at a fraction of the cost.
+ * One slider on Home, next to the levers.
  *
  * **It is continuous, not five steps.** A five-step control is a rating, and a
  * rating invites the question "what does a 3 mean". A slider you drag until
@@ -14,8 +11,8 @@
  * is a note about that day, not a judgement of it, and skipping it costs
  * nothing. See PRODUCT.md.
  *
- * The GEOMETRY lives here rather than in each client for the same reason
- * `trendPath` did: two clients drawing their own faces are two answers to
+ * The GEOMETRY lives here rather than in each client because two clients
+ * drawing their own faces are two answers to
  * "what does a 60 look like", and the whole point of this package is that
  * there is one. Clients supply the primitive (SVG on web, react-native-svg on
  * mobile); the shape is computed once, here.
@@ -45,9 +42,8 @@ export type Face = {
   /**
    * The head — a rounded square, in the same box.
    *
-   * The face used to be eyes and a mouth floating in empty space, which read as
-   * marks on the page rather than as a face. A square head is also the shape
-   * this app already draws everywhere else: every cell of the day grid and
+   * Without a head, eyes and a mouth read as marks on the page rather than as
+   * a face. A square head is also the shape this app draws everywhere else: every cell of the day grid and
    * every cell of the pixel wall is a rounded square, so the face belongs to
    * the same family instead of importing a circle nothing else uses.
    */
@@ -114,9 +110,7 @@ export function facePath(value: number): Face {
   const f = moodFraction(value);
 
   // SVG Y grows DOWNWARD. A smile bows below the mouth line (larger y), a
-  // frown above it (smaller y). The first cut of this had the sign flipped —
-  // written y-up, so 1 drew the frown — and shipped that way; the fix is
-  // this comment's reason to exist.
+  // frown above it (smaller y). Written y-up, 1 would draw the frown.
   //   f = 0   → control above the line (frown)
   //   f = 0.5 → exactly on it (flat)
   //   f = 1   → below it (smile)

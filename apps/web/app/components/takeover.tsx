@@ -18,7 +18,7 @@ import { rankActivities, type Interval } from "@four/core";
  *   - One tap logs. The restart is the only thing that has ever actually
  *     failed, so it gets the least friction in the entire app.
  *   - **There is always a way out of this screen.** The playbook can be empty —
- *     it is empty for every new account now that signup seeds nothing — so
+ *     it is empty for every new account, since signup seeds nothing — so
  *     "just mark it up" is not a nicety here, it is the floor. A takeover with
  *     no reachable action would be the worst dead end this product could have.
  */
@@ -42,17 +42,13 @@ export function Takeover({
   const [pending, startTransition] = useTransition();
   const [chosen, setChosen] = useState<string | null>(null);
 
-  // This used to put the food lever first, on the principle that coming back
-  // must be lighter than starting. That cannot survive user-defined levers — we
-  // have no idea which of someone's levers is the light one, and guessing would
-  // put the hardest thing at the top of the re-entry screen.
+  // Ranked by what has actually worked most often for this person. There is no
+  // "lightest lever first" tier: with user-defined levers there is no knowing
+  // which one is light, and a guess could put the hardest thing at the top of
+  // the re-entry screen.
   //
-  // The honest proxy is what has actually worked most often for this person,
-  // so the lever tier is simply gone rather than replaced with a guess.
-  //
-  // Ranked in core — the query is deliberately unordered now, because this and
-  // the lever sheet and the phone all sorting for themselves is how the "top
-  // three" came to mean two different things. It also drops archived rows,
+  // Ranked in core, from a deliberately unordered query, so this, the lever
+  // sheet and the phone agree on the "top three". It also drops archived rows,
   // which the loader returns for the editor's retired list.
   const options = rankActivities(playbook).slice(0, 3);
 

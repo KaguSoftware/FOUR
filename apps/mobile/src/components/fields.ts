@@ -5,20 +5,16 @@ import { color, radius, space, TAP } from "@/theme";
 /**
  * Text input metrics, in one place.
  *
- * These were duplicated across the daily check and the note editor, and the
- * copies disagreed: the daily check's note had `paddingTop` and **no**
- * `paddingBottom`, so the moment text wrapped past the box the last line sat
- * flush against the border. The editor had both and looked correct. Same
- * control, two answers, and only one of them was right.
+ * One copy, so every field has both paddings: without `paddingBottom` the last
+ * wrapped line sits flush against the border.
  *
  * `fontSize: 16` is not a style choice — below 16 iOS zooms the whole view when
  * the field takes focus, which on a sheet reads as the screen jumping.
  *
  * **No `lineHeight` on a single-line field, deliberately.** iOS TextKit pins
- * glyphs to the bottom of an inflated line box, so `lineHeight: 24` pushed the
- * text visibly below the field's vertical centre — reported on device as
- * "padding issues" (2026-07-29). Without it the native control centres the
- * text itself. `paddingVertical: 0` is the Android half of the same fix: its
+ * glyphs to the bottom of an inflated line box, so `lineHeight: 24` pushes the
+ * text visibly below the field's vertical centre. Without it the native
+ * control centres the text itself. `paddingVertical: 0` is the Android half of the same fix: its
  * TextInput ships default vertical padding that throws off centring in a
  * min-height box.
  *
@@ -26,15 +22,10 @@ import { color, radius, space, TAP } from "@/theme";
  * styling preference.** Nothing in this app is translated and no string in it
  * is RTL, but a device whose SYSTEM language is Persian or Arabic makes the
  * native field's natural direction RTL — so the caret starts on the right and
- * a password types backwards. Reported on device (2026-08-04) on the sign-in
- * screen, where it is worst: `secureTextEntry` shows dots, so there is no text
- * to read as mirrored and the field just behaves wrongly for no visible
- * reason. The email field above it was accidentally immune, because
- * `keyboardType="email-address"` already pins direction.
- *
- * Set here rather than on the two auth inputs so every field in the app agrees
- * — the log sheet's note, the activity editor and all six settings forms had
- * the same defect and nobody had typed into them on an RTL device yet.
+ * a password types backwards. It is worst on a password, where
+ * `secureTextEntry` shows dots and nothing looks mirrored. (An email field is
+ * immune anyway: `keyboardType="email-address"` pins direction.) Set here so
+ * every field in the app agrees.
  */
 export const field = {
   minHeight: TAP,
@@ -69,8 +60,7 @@ export const field = {
  * **Android only, deliberately.** `cursorColor` and `selectionHandleColor` are
  * Android-only props, but `selectionColor` is NOT — iOS reads it and uses it
  * for the caret as well as the selection. Applying it there would repaint the
- * iOS caret grey, which is both a change to a shipped screen and a worse
- * caret. iOS keeps the system tint it has always had.
+ * iOS caret grey. iOS keeps the system tint.
  */
 export const fieldTint = Platform.select({
   android: {

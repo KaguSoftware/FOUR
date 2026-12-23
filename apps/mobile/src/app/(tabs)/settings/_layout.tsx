@@ -6,10 +6,9 @@ import { color } from "@/theme";
 /**
  * Settings is a stack, not a page.
  *
- * It used to be one screen holding every setting, which meant the thing anyone
- * actually changes — levers — was buried under everything else. Splitting it
- * into an index of four groups puts each subject on its own screen and lets
- * the index state the current value of each without opening anything.
+ * An index of four groups puts each subject on its own screen, so levers, the
+ * thing anyone actually changes, are not buried, and the index states the
+ * current value of each without opening anything.
  *
  * **The transitions are the platform's own.** A native stack gives the push
  * animation, the back button, the header, the edge-swipe / predictive-back
@@ -26,7 +25,7 @@ import { color } from "@/theme";
 export default function SettingsLayout() {
   /**
    * Leaving the tab RESETS it: come back to Settings and you get the index,
-   * not whatever sub-screen was open last week (owner call, 2026-08-04).
+   * not whatever sub-screen was open last week.
    *
    * There is no declarative prop for this — verified against the installed
    * `.d.ts`: `NativeTabTriggerProps` offers only `disablePopToTop`, which
@@ -35,6 +34,11 @@ export default function SettingsLayout() {
    * route — `useNavigation()` here resolves to the tabs navigator, and its
    * blur means "left Settings", which a Stack screen's own blur does not (a
    * push inside the stack blurs the index too).
+   *
+   * **A blur is not always leaving.** A sheet opened over the tabs, like the
+   * activity order, blurs this route too, and resetting then would throw you
+   * back to the index from under it. If Settings is still the selected tab,
+   * nobody left.
    *
    * The pop is TARGETED at the nested stack's state key. An untargeted
    * `POP_TO_TOP` (or `router.dismissAll`) bubbles from the newly-focused
@@ -46,9 +50,9 @@ export default function SettingsLayout() {
   useEffect(
     () =>
       navigation.addListener("blur", () => {
-        const key = navigation
-          .getState()
-          ?.routes.find((r) => r.name === "settings")?.state?.key;
+        const state = navigation.getState();
+        if (!state || state.routes[state.index]?.name === "settings") return;
+        const key = state.routes.find((r) => r.name === "settings")?.state?.key;
         if (key) navigation.dispatch({ type: "POP_TO_TOP", target: key });
       }),
     [navigation],

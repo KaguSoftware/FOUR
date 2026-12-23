@@ -1,7 +1,14 @@
 import type { ReactNode, RefObject } from "react";
-import { Pressable, ScrollView, View, type ScrollViewProps } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  View,
+  type ScrollViewInstance,
+  type ScrollViewProps,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DragScrollView } from "./drag-scroll";
 import { Logo } from "./ui";
 import { bottomInset, color, space } from "@/theme";
 
@@ -9,24 +16,20 @@ import { bottomInset, color, space } from "@/theme";
  * Every tab screen's frame, and the one place the system chrome is accounted
  * for.
  *
- * All four tabs used to carry their own copy of this and all four were wrong in
- * the same two ways, because the padding was written by looking at the top of
- * the screen and guessing at the bottom.
- *
- * **The bottom.** `paddingBottom` was a flat `space[12]` — 48pt against a bar
- * that occupies `TAB_BAR` (49 on iOS) plus the home indicator. The last element
- * of every screen sat under translucent glass: visible, and not tappable.
+ * **The bottom** clears `TAB_BAR` plus the home indicator. Anything less leaves
+ * the last element of the screen under translucent glass: visible, and not
+ * tappable.
  *
  * **The top.** `contentInsetAdjustmentBehavior` defaults to `"automatic"`, so
  * UIKit computes its own safe-area inset for a scroll view inside a tab
- * controller and applies it AFTER first layout — on top of the `insets.top` this
- * code was already adding. Two sources of truth for one number, one of them
- * arriving a frame late, which is the twitch you see on every tab switch.
- * `"never"` hands the whole question to JS, where it is written down.
+ * controller and applies it AFTER first layout — on top of `insets.top`. Two
+ * sources of truth for one number, one of them a frame late, is a twitch on
+ * every tab switch. `"never"` hands the whole question to JS, where it is
+ * written down.
  *
  * The scrim is the other half of the top: with `headerShown: false` on every
  * route there is no navigation bar behind the status bar, so scrolled content
- * ran under the clock. It is a solid fill rather than a fade — `DESIGN.md`
+ * would run under the clock. It is a solid fill rather than a fade — `DESIGN.md`
  * rules out shadows, `expo-linear-gradient` is not a dependency, and a hard
  * edge is the more honest read for an instrument panel anyway.
  */
@@ -36,6 +39,7 @@ export function Screen({
   refreshControl,
   wordmark = true,
   underHeader = false,
+  dragScroll = false,
   scrollRef,
   scrollEnabled = true,
   onPressAway,
@@ -50,7 +54,7 @@ export function Screen({
    * For a screen that has to drive or measure its own scroll — the spotlight
    * scrolls its targets into view and needs the handle.
    */
-  scrollRef?: RefObject<ScrollView | null>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   /**
    * Off while the spotlight is up: it owns the offset (so a ref it writes is
    * the truth without a scroll listener), and a disabled ScrollView also
@@ -73,6 +77,12 @@ export function Screen({
    * which is what the scrim was standing in for.
    */
   underHeader?: boolean;
+  /**
+   * For a screen with a list whose rows are dragged: the page scrolls when one
+   * reaches its edge. Fixed for the life of the screen, and not with
+   * `scrollRef`, which this replaces.
+   */
+  dragScroll?: boolean;
 }) {
   const insets = useSafeAreaInsets();
 
@@ -96,38 +106,43 @@ export function Screen({
     </>
   );
 
+  const scroll = {
+    scrollEnabled,
+    style: { flex: 1 },
+    contentInsetAdjustmentBehavior: "never",
+    contentContainerStyle: {
+      flexGrow: 1,
+      paddingTop: underHeader ? space[5] : insets.top + space[4],
+      paddingHorizontal: space[5],
+      // The system inset AND the bar. `insets.bottom` alone clears the
+      // home indicator and leaves everything under the tab bar.
+      paddingBottom: bottomInset(insets.bottom) + space[8],
+    },
+    refreshControl,
+    keyboardShouldPersistTaps: "handled",
+  } as const;
+
+  const body = onPressAway ? (
+    // `accessible={false}`, or the whole screen becomes one element to a
+    // screen reader.
+    <Pressable accessible={false} onPress={onPressAway} style={{ flexGrow: 1 }}>
+      {content}
+    </Pressable>
+  ) : (
+    content
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
-      <ScrollView
-        ref={scrollRef}
-        scrollEnabled={scrollEnabled}
-        style={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{
-          flexGrow: 1,
-          paddingTop: underHeader ? space[5] : insets.top + space[4],
-          paddingHorizontal: space[5],
-          // The system inset AND the bar. `insets.bottom` alone clears the
-          // home indicator and leaves everything under the tab bar.
-          paddingBottom: bottomInset(insets.bottom) + space[8],
-        }}
-        refreshControl={refreshControl}
-        keyboardShouldPersistTaps="handled"
-      >
-        {onPressAway ? (
-          // `accessible={false}`, or the whole screen becomes one element to a
-          // screen reader.
-          <Pressable
-            accessible={false}
-            onPress={onPressAway}
-            style={{ flexGrow: 1 }}
-          >
-            {content}
-          </Pressable>
-        ) : (
-          content
-        )}
-      </ScrollView>
+      {dragScroll ? (
+        <DragScrollView {...scroll} bottom={bottomInset(insets.bottom)}>
+          {body}
+        </DragScrollView>
+      ) : (
+        <ScrollView ref={scrollRef} {...scroll}>
+          {body}
+        </ScrollView>
+      )}
 
       {/* Painted after the ScrollView so it sits above it. Exactly the inset —
           the wordmark's own top padding provides the breathing room below.

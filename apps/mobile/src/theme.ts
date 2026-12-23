@@ -97,10 +97,10 @@ export const LEVER_HEIGHT = 64;
  * The tab bar's own height, NOT counting whatever system inset sits under it.
  *
  * A constant because there is nothing to ask. `NativeTabs` exposes no height
- * (see `NativeTabsProps` in expo-router's
- * `native-tabs/NativeBottomTabs/types.d.ts` — the OS owns it), and expo-router 6
- * mounts no `BottomTabBarHeightContext`, so `useBottomTabBarHeight()` from
- * `@react-navigation/bottom-tabs` throws here rather than answering.
+ * (see `NativeTabsProps` in expo-router's `native-tabs/types.d.ts` — the OS
+ * owns it), and native tabs mount no `BottomTabBarHeightContext`, so
+ * `useBottomTabBarHeight()` throws here rather than answering. Checked
+ * against expo-router 58.
  *
  * Getting this wrong is not cosmetic: the bar is translucent, so content does
  * not stop at it — it slides underneath and stays readable-but-unreachable,

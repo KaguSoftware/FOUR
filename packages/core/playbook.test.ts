@@ -5,10 +5,13 @@ import {
   MAX_ACTIVITIES,
   canAddActivity,
   findActivity,
+  orderActivities,
+  planActivityUse,
   normalizeActivityLabel,
   rankActivities,
   retireCandidate,
   validateActivityLabel,
+  type ActivityOrderMode,
   type ActivityRow,
 } from "./playbook";
 
@@ -115,6 +118,58 @@ describe("findActivity", () => {
 
   it("does not match a genuinely different label", () => {
     expect(findActivity([row({ label: "squats" })], "squat")).toBeUndefined();
+  });
+});
+
+describe("orderActivities", () => {
+  const made = (label: string, at: string, over: Partial<ActivityRow> = {}) =>
+    row({ label, created_at: at, ...over });
+
+  it("defaults to the order they were added in, and does not move when one is used", () => {
+    const z = made("zulu", "2026-01-01");
+    const a = made("alpha", "2026-01-02");
+    expect(orderActivities([a, z]).map((r) => r.label)).toEqual(["zulu", "alpha"]);
+    expect(
+      orderActivities([a, { ...z, use_count: 9 }]).map((r) => r.label),
+    ).toEqual(["zulu", "alpha"]);
+  });
+
+  it("puts a custom order first and appends anything added since", () => {
+    const a = made("a", "2026-01-01");
+    const b = made("b", "2026-01-02");
+    const c = made("c", "2026-01-03");
+    const d = made("d", "2026-01-04");
+    expect(
+      orderActivities([a, b, c, d], "custom", [c.id, a.id, "gone"]).map(
+        (r) => r.label,
+      ),
+    ).toEqual(["c", "a", "b", "d"]);
+  });
+
+  it("sorts alphabetically, or by use, on request, and drops retired", () => {
+    const a = made("alpha", "2026-01-02", { use_count: 1 });
+    const z = made("zulu", "2026-01-01", { use_count: 7 });
+    const gone = made("beta", "2026-01-03", { archived: true });
+    expect(orderActivities([z, gone, a], "az").map((r) => r.label)).toEqual([
+      "alpha",
+      "zulu",
+    ]);
+    expect(orderActivities([a, gone, z], "used").map((r) => r.label)).toEqual([
+      "zulu",
+      "alpha",
+    ]);
+  });
+
+  it("sorts z-a, by last done, and by last added", () => {
+    const a = made("alpha", "2026-01-02", { last_used_at: "2026-02-01" });
+    const m = made("mike", "2026-01-03");
+    const z = made("zulu", "2026-01-01", { last_used_at: "2026-02-09" });
+    const by = (mode: ActivityOrderMode) =>
+      orderActivities([a, m, z], mode).map((r) => r.label);
+    expect(by("za")).toEqual(["zulu", "mike", "alpha"]);
+    // Never done is not more recent than done once.
+    expect(by("recent")).toEqual(["zulu", "alpha", "mike"]);
+    expect(by("newest")).toEqual(["mike", "alpha", "zulu"]);
   });
 });
 
@@ -238,5 +293,37 @@ describe("retireCandidate", () => {
       ...fill(5, { archived: true }),
     ];
     expect(retireCandidate(rows, "new")).toBeNull();
+  });
+});
+
+describe("planActivityUse", () => {
+  it("only counts a use when the activity is already there, even at the cap", () => {
+    const rows = "ABCDEFGHIJ".split("").map((label) => row({ label }));
+    expect(planActivityUse(rows, "B")).toEqual({ kind: "use", row: rows[1] });
+    expect(planActivityUse(rows, " b ")).toEqual({ kind: "use", row: rows[1] });
+  });
+
+  it("evicts nothing for a name a retired row already holds", () => {
+    const gone = row({ label: "gone", archived: true });
+    expect(planActivityUse([...fill(MAX_ACTIVITIES), gone], "gone")).toEqual({
+      kind: "use",
+      row: gone,
+    });
+  });
+
+  it("creates while there is room, and makes room only for something new", () => {
+    expect(planActivityUse(fill(3), "new")).toEqual({
+      kind: "create",
+      retire: null,
+    });
+    const full = fill(MAX_ACTIVITIES, { use_count: 1 });
+    const plan = planActivityUse(full, "new");
+    expect(plan.kind === "create" && plan.retire !== null).toBe(true);
+  });
+
+  it("skips when the list is full of things in real use", () => {
+    expect(
+      planActivityUse(fill(MAX_ACTIVITIES, { use_count: 5 }), "new"),
+    ).toEqual({ kind: "skip" });
   });
 });

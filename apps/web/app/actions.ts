@@ -7,8 +7,7 @@ import {
   appendDetail,
   canAddActivity,
   canAddLever,
-  findActivity,
-  retireCandidate,
+  planActivityUse,
   logicalDate,
   normalizeActivityLabel,
   validateActivityLabel,
@@ -73,7 +72,7 @@ export async function logEntry(
    * `entries.detail` keeps the text regardless.
    *
    * At the cap this retires something first rather than being refused, unlike
-   * `createActivity`, which refuses. The choice is `retireCandidate`'s: never
+   * `createActivity`, which refuses. The choice is `planActivityUse`'s: never
    * a pinned row, never one used more than once. If nothing qualifies it
    * creates nothing at all — the day still logs, and the playbook simply stops
    * learning until the list is pruned.
@@ -84,31 +83,33 @@ export async function logEntry(
       .from("playbook")
       .select("id, lever, label, use_count, last_used_at, is_pinned, archived")
       .eq("user_id", user.id)
-      .eq("lever", lever)
-      .eq("archived", false);
+      .eq("lever", lever);
 
     const rows = (existing ?? []) as ActivityRow[];
-    const known = findActivity(rows, label);
-    const retire = retireCandidate(rows, label);
-    const blocked = !known && !retire && !canAddActivity(rows.length);
+    const plan = planActivityUse(rows, label);
 
-    if (retire) {
+    if (plan.kind === "create" && plan.retire) {
       await supabase
         .from("playbook")
         .update({ archived: true })
-        .eq("id", retire.id)
+        .eq("id", plan.retire.id)
         .eq("user_id", user.id);
     }
 
-    if (!blocked) {
-      const { data: item } = await supabase
-        .from("playbook")
-        .upsert(
-          { user_id: user.id, lever, label },
-          { onConflict: "user_id,lever,label" },
-        )
-        .select("id, use_count")
-        .single();
+    if (plan.kind !== "skip") {
+      // One that exists is only counted. Upserting it sets off the database's
+      // cap, which retires another to make room for nothing.
+      const { data: item } =
+        plan.kind === "use"
+          ? { data: plan.row }
+          : await supabase
+              .from("playbook")
+              .upsert(
+                { user_id: user.id, lever, label },
+                { onConflict: "user_id,lever,label" },
+              )
+              .select("id, use_count")
+              .single();
 
       if (item) {
         playbookId = item.id;

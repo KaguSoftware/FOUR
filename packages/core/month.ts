@@ -1,10 +1,8 @@
 /**
  * The calendar month, as a grid.
  *
- * The dashboard used to render the trailing 30 days, which meant today was
- * always the last cell and the grid never lined up with the month anyone was
- * actually living in — on the 29th of a 31-day month it showed you the last day
- * of a 30-day one. This turns the grid into a calendar.
+ * A trailing 30-day block never lines up with the month anyone is actually
+ * living in; this lays the days out as a calendar instead.
  *
  * **This does not touch the hero.** `uptimeWindow` stays a 30-day ROLLING
  * window, because a calendar-month figure reads `0/31` on the first of every

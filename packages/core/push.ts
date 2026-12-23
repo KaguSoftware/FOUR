@@ -1,12 +1,12 @@
 /**
- * Native push, replacing Telegram.
+ * Native push.
  *
  * This file owns **what to send and how to read the answer**. It does not own
  * the transport: `fetch` is not in this package's `lib`, deliberately, because
  * core must stay renderer- and runtime-agnostic. The caller does the HTTP —
- * see `apps/web/lib/push.ts`, which keeps the exact `sendPage(token, text,
- * deepLink)` signature `lib/telegram.ts` had, so the monitor route barely
- * changes and `monitor.ts`'s escalation ladder is untouched.
+ * see `apps/web/lib/push.ts`, whose `sendPage(token, text, deepLink)` has the
+ * same signature as `lib/telegram.ts`, so the monitor route treats both
+ * channels alike and `monitor.ts`'s escalation ladder does not care which.
  *
  * The register does not change because the channel did. A page is plain text,
  * no emoji, no decoration — the same flat treatment for "DOWN 3 DAYS" as for

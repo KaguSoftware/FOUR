@@ -67,8 +67,8 @@ const SHEET = {
 /**
  * Native chrome — headers, back buttons, sheet and screen backgrounds — is
  * themed through the navigator's `screenOptions` below rather than a
- * ThemeProvider, which expo-router 6 does not export. Every surface this app
- * shows is set explicitly there, so nothing falls back to a system default.
+ * ThemeProvider. Every surface this app shows is set explicitly there, so
+ * nothing falls back to a system default.
  */
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -171,6 +171,9 @@ function RootStack({
             playbook it holds — a fixed detent would leave dead space for
             someone with one item and clip someone with three. */}
         <Stack.Screen name="log" options={SHEET} />
+        {/* How a lever's activities are ordered. Over the log sheet or the
+            activity editor. */}
+        <Stack.Screen name="order" options={SHEET} />
         <Stack.Screen name="add-lever" options={SHEET} />
         {/* Read-only: what a tapped day held. */}
         <Stack.Screen name="day" options={SHEET} />
@@ -205,10 +208,9 @@ function RootStack({
       {/* Outside every guard, and deliberately LAST. The OAuth redirect can
           arrive in any auth state, so it must always resolve — but an
           unguarded screen declared before the branches becomes the initial
-          route the moment its predecessors are guarded away, which is how the
-          first Apple sign-in landed on a blank screen instead of onboarding
-          (2026-07-29). Declared last, it is reachable by deep link and
-          nothing else. */}
+          route the moment its predecessors are guarded away, and a first
+          sign-in lands on a blank screen instead of onboarding. Declared last,
+          it is reachable by deep link and nothing else. */}
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
     </Stack>
   );

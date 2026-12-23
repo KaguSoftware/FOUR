@@ -4,13 +4,13 @@ import * as SplashScreen from "expo-splash-screen";
 import Animated, {
   cancelAnimation,
   Easing,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { useReduceMotion } from "@/lib/reduce-motion";
 import { color } from "@/theme";
@@ -126,20 +126,24 @@ export function AnimatedSplash({
     return () => clearTimeout(t);
   }, [reduceMotion]);
 
+  // Latched during render, so the fade starts once and stays started even if
+  // `canFinish` were to flip back.
+  if (played && canFinish && !fading) setFading(true);
   useEffect(() => {
-    if (!played || !canFinish || fading) return;
-    setFading(true);
-    opacity.value = withTiming(0, { duration: FADE_MS }, (finished) => {
-      if (finished) runOnJS(onDone)();
-    });
-  }, [played, canFinish, fading, opacity, onDone]);
+    if (!fading) return;
+    opacity.set(
+      withTiming(0, { duration: FADE_MS }, (finished) => {
+        if (finished) scheduleOnRN(onDone);
+      }),
+    );
+  }, [fading, opacity, onDone]);
 
   const overlay = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
   return (
     <Animated.View
       style={[
-        StyleSheet.absoluteFillObject,
+        StyleSheet.absoluteFill,
         { backgroundColor: color.bg, alignItems: "center", justifyContent: "center" },
         overlay,
       ]}

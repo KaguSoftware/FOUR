@@ -12,6 +12,7 @@ import {
   ValueRow,
 } from "@/components/settings-ui";
 import { Logo } from "@/components/ui";
+import { devResetGuide, devSetGuideDay } from "@/lib/guide";
 import { space } from "@/theme";
 
 /**
@@ -50,13 +51,51 @@ export default function AboutScreen() {
             it can open from anywhere; going home first means leaving it lands
             on the dashboard it was about. */}
         <ActionRow
-          title="How four works"
+          title="how four works"
           onPress={() => {
             router.navigate("/");
             router.push("/practice");
           }}
         />
       </Group>
+
+      {/* Only in a development build or Expo Go: `__DEV__` is false in a
+          release, and these rows are not drawn. They move the tutorial's own
+          clock — nothing is logged and the real date is untouched — and then
+          go home, where the hint that is due on that day appears. */}
+      {__DEV__ && (
+        <>
+          <Group>
+            <ActionRow
+              title="Dev: pretend it's day 2 (mood hint)"
+              onPress={() => {
+                devSetGuideDay(2);
+                router.navigate("/");
+              }}
+            />
+            <RowRule />
+            <ActionRow
+              title="Dev: pretend it's day 3 (edit hint)"
+              onPress={() => {
+                devSetGuideDay(3);
+                router.navigate("/");
+              }}
+            />
+            <RowRule />
+            <ActionRow
+              title="Dev: reset all tutorials"
+              onPress={() => {
+                devResetGuide();
+                router.navigate("/");
+              }}
+            />
+          </Group>
+          <Note>
+            Dev only. Day 2 shows the mood hint, day 3 the edit hint, and the
+            History and Proof tutorials play on their first visit.
+          </Note>
+        </>
+      )}
 
       <Group>
         <ActionRow title="Privacy policy" onPress={() => open("/privacy")} />

@@ -41,7 +41,7 @@ export default function ActivitiesScreen() {
   const selected = levers.find((l) => l.key === lever) ?? levers[0];
 
   return (
-    <Screen underHeader>
+    <Screen underHeader dragScroll>
       {levers.length > 1 && (
         <View style={{ marginBottom: space[6] }}>
           <Segmented

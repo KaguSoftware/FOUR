@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Alert, Platform, Pressable, TextInput, View } from "react-native";
+import type { ViewInstance } from "react-native";
 import Slider from "@react-native-community/slider";
 import {
   moodBarHeight,
@@ -19,13 +20,9 @@ import { color, radius, size, space, TAP } from "@/theme";
 /**
  * How was today — a fortnight of readings, and the control that sets today.
  *
- * **The reading used to be write-only**, and that was the real defect behind
- * two failed rebuilds: nothing in the app ever showed mood back except the day
- * sheet, one day at a time behind a grid tap, as the literal string `63 mood`.
- * You fed it daily and never saw it again.
- *
- * So this is two halves with one job each, and keeping them separate is the
- * whole design:
+ * A reading nobody sees again is one nobody keeps giving, so the record is
+ * shown right here. This is two halves with one job each, and keeping them
+ * separate is the whole design:
  *
  * - **The chart reports.** Fourteen bars, read-only. It exists so an answer
  *   visibly joins a record, and so the flat stretch `evaluatePlateau` pages
@@ -33,23 +30,18 @@ import { color, radius, size, space, TAP } from "@/theme";
  * - **The slider sets.** The platform's own control, below the chart, with the
  *   value beside it. Nothing to aim at, nothing that resizes under a finger.
  *
- * An earlier cut made the chart itself draggable — today's bar grew under the
- * finger and carried a floating readout. It worked, but it made one element
- * both the input and the output, which is why the bar had to grow at all: a
- * fingertip covers a ~40pt bar completely. Splitting them removes the problem
- * rather than animating around it.
+ * The chart is not itself draggable: one element that is both input and
+ * output has to grow under the finger to be seen at all, since a fingertip
+ * covers a ~40pt bar completely.
  *
  * **Fourteen days, not seven.** `evaluatePlateau` needs four consecutive
  * sampled weeks to fire, so a week of context cannot show a trend forming — it
  * shows the current week and nothing to compare it against. A fortnight is two
  * weeks side by side, which is the shortest window where "this week is flatter
- * than last" is visible at all. The bars get narrower; they are no longer drag
- * targets, so that costs nothing.
+ * than last" is visible at all. The bars are narrower for it, which costs
+ * nothing since they are not drag targets.
  *
- * **No face and no Save button.** The face was a caricature of a rating the
- * slider already showed. Save existed because a drag taken to browse the faces
- * was indistinguishable from an answer — there are no faces now, and releasing
- * the slider writes, which is what web has always done.
+ * **No face and no Save button.** Releasing the slider writes, as on web.
  *
  * **It still cannot affect uptime.** A day is up because a lever fired. This is
  * a note about the day, never a judgement of it, and skipping it costs nothing.
@@ -88,8 +80,8 @@ export function MoodStrip({
   /** While the write is in flight. */
   saving?: boolean;
   /** For the tutorial to point at: the two halves are two lessons. */
-  barsRef?: RefObject<View | null>;
-  sliderRef?: RefObject<View | null>;
+  barsRef?: RefObject<ViewInstance | null>;
+  sliderRef?: RefObject<ViewInstance | null>;
 }) {
   /**
    * The bar width, measured once and floored to a whole pixel.
@@ -114,8 +106,7 @@ export function MoodStrip({
    * Adopt a new stored value only when it actually CHANGES.
    *
    * Home refetches on focus, so syncing every render would throw away a
-   * position set and not yet released. Same guard the old slider needed, and
-   * for the same reason.
+   * position set and not yet released.
    */
   const [shown, setShown] = useState<number | null>(today.value);
   const lastSeen = useRef(today.value);

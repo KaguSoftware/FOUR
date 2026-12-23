@@ -11,11 +11,10 @@ import { useSession } from "@/lib/session";
  * route catches it so the URL resolves to something instead of an unmatched
  * route screen mid-sign-in.
  *
- * The redirect must cover ALL THREE gate states, not just signed-in/out. It
- * originally sent every session to "/", and for a brand-new account "/" does
- * not exist — `(tabs)` is guarded behind `onboarded === true` — so the first
- * Apple sign-in on a fresh account redirected into nothing and showed a blank
- * screen (on device, 2026-07-29). A target the gate has actually mounted:
+ * The redirect must cover ALL THREE gate states, not just signed-in/out. For a
+ * brand-new account "/" does not exist — `(tabs)` is guarded behind
+ * `onboarded === true` — so sending every session there would show a blank
+ * screen after a first sign-in. A target the gate has actually mounted:
  */
 export default function AuthCallback() {
   const { session, onboarded } = useSession();

@@ -7,9 +7,7 @@ export const dynamic = "force-dynamic";
 /**
  * First run.
  *
- * The only genuinely new flow in the multi-user version — the web app never had
- * one, because it never had a second user. The signup trigger creates a
- * `system_state` row and nothing else, so this screen is what puts levers on
+ * The signup trigger creates a `system_state` row and nothing else, so this screen is what puts levers on
  * the account. Until it completes there is no dashboard to show.
  *
  * Deliberately NOT behind `requireStatus()`: that is the thing that redirects

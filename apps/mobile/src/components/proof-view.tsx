@@ -1,5 +1,11 @@
 import { useState, type ReactNode, type RefObject } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type ViewInstance,
+} from "react-native";
 import Svg, { Path } from "react-native-svg";
 import {
   pixelPaths,
@@ -25,6 +31,7 @@ export function ProofView({
   foot = 0,
   wallRef,
   groupRef,
+  onWallPress,
 }: {
   month: MonthUptime;
   message: string;
@@ -33,9 +40,15 @@ export function ProofView({
   footer?: ReactNode;
   /** Height left empty below that, for something drawn over the screen. */
   foot?: number;
-  wallRef?: RefObject<View | null>;
+  wallRef?: RefObject<ViewInstance | null>;
   /** The wall and its footer together. */
-  groupRef?: RefObject<View | null>;
+  groupRef?: RefObject<ViewInstance | null>;
+  /**
+   * A tap on the wall itself. The tutorial uses it to move past the slider
+   * step, because the wall fills the lit area and a tap there would otherwise
+   * land on nothing. Absent on the real screen, where the wall is not a button.
+   */
+  onWallPress?: () => void;
 }) {
   /**
    * Measured, not guessed. The cell count is an integer that the message
@@ -70,17 +83,13 @@ export function ProofView({
     >
       {/* The one line that says what the screen is.
 
-          Until now nothing on it explained itself: a dark grid with a fraction
-          in the corner, and the fact that there is a MESSAGE in there at all
-          was only ever stated in a manual seen once on first launch. Someone
-          opening this early in a month sees a dark rectangle and no reason to
-          come back.
+          Without it, someone opening this early in a month sees a dark
+          rectangle and no reason to come back.
 
           It names the reward, not the mechanic. "One cell lights per day up"
-          was the first attempt and it explains the plumbing — true, and no
-          reason to look again. What makes this screen work is that the message
-          is hiding in the cells that never light, and it surfaces as the rest
-          fill in around it.
+          explains the plumbing — true, and no reason to look again. What makes
+          this screen work is that the message is hiding in the cells that
+          never light, and it surfaces as the rest fill in around it.
 
           **A statement, not an instruction.** "Keep going to reveal it" would
           make the app ask for something, which is the one register DESIGN.md
@@ -127,6 +136,13 @@ export function ProofView({
             total={month.total}
             pct={month.pct}
             message={message}
+          />
+        )}
+        {onWallPress && (
+          <Pressable
+            accessible={false}
+            onPress={onWallPress}
+            style={StyleSheet.absoluteFill}
           />
         )}
       </View>

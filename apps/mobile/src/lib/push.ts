@@ -1,5 +1,9 @@
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
+import {
+  AndroidImportance,
+  AndroidNotificationVisibility,
+} from "expo-notifications";
 import * as Device from "expo-device";
 import Constants from "expo-constants";
 import { PUSH_CHANNEL, REMINDER_CHANNEL } from "@four/core";
@@ -35,12 +39,10 @@ Notifications.setNotificationHandler({
 /**
  * Declare both Android channels. Safe to call repeatedly; a no-op elsewhere.
  *
- * This used to live inside `registerForPush`, which meant the channels only
- * existed once the user had accepted push — and the daily reminder needs
- * neither a token nor an EAS project, so on a device that had declined push
- * the reminder was posted to a channel that had never been declared. Android's
- * behaviour there is to fall back to a default channel the user cannot find in
- * settings, or to drop it.
+ * Separate from `registerForPush`, so the channels exist even on a device that
+ * declined push: the daily reminder needs neither a token nor an EAS project,
+ * and posting to an undeclared channel makes Android fall back to a default
+ * the user cannot find in settings, or drop it.
  *
  * **A channel's settings are fixed at creation.** Android deliberately ignores
  * importance, sound and vibration on any later call for the same id, so the
@@ -56,9 +58,9 @@ export async function ensureChannels() {
     name: "Monitor",
     description:
       "Alerts when the system has been down, and the occasional milestone.",
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
     lightColor: color.degraded,
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
   });
 
   // The opt-in nudge. DEFAULT, so it lands in the shade without interrupting
@@ -68,9 +70,9 @@ export async function ensureChannels() {
     name: "Daily reminder",
     description:
       "The optional nudge at the time you picked. Off unless you turn it on.",
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: AndroidImportance.DEFAULT,
     lightColor: color.degraded,
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
   });
 }
 

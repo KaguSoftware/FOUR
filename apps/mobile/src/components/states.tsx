@@ -8,11 +8,9 @@ import { color, radius, space, TAP } from "@/theme";
 /**
  * Loading, failed, and inline save states.
  *
- * These exist because every screen except the dashboard used to render a bare
- * black rectangle while it loaded and nothing at all when a read failed. A
- * black rectangle is indistinguishable from a crash, and a failed read that
- * falls through to an empty state is worse than either: on `/proof` it told
- * someone with months of journal that they had written nothing.
+ * A bare black rectangle while loading is indistinguishable from a crash, and
+ * a failed read that falls through to an empty state is worse than either: it
+ * tells someone with months of history that they have nothing.
  *
  * ## Why failure is not red
  *

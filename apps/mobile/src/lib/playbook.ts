@@ -1,10 +1,12 @@
 import {
+  ACTIVITY_FULL_COPY,
   canAddActivity,
   normalizeActivityLabel,
   validateActivityLabel,
   type ActivityRow,
 } from "@four/core";
 import { supabase } from "./supabase";
+import { refreshStatus } from "./use-status";
 
 /**
  * Activity CRUD — the per-lever playbook.
@@ -51,7 +53,7 @@ export async function loadActivities(
 ): Promise<{ rows: ActivityRow[]; error: string | null }> {
   const { data, error } = await supabase
     .from("playbook")
-    .select("id, lever, label, use_count, last_used_at, is_pinned, archived")
+    .select("id, lever, label, use_count, last_used_at, is_pinned, archived, created_at")
     .eq("user_id", userId)
     .eq("lever", lever);
 
@@ -85,6 +87,35 @@ export async function createActivity(
   return insertError
     ? { ok: false, error: describe(insertError) }
     : { ok: true };
+}
+
+/**
+ * Add what was typed (if anything) and reload, for a screen that has already
+ * closed. Only ever adds: nothing here logs the day.
+ *
+ * The reload fills the SHARED status store, so the dashboard updates when it
+ * lands whether or not the caller is still mounted. A refused add is said
+ * through `notify`, since the field it was typed in is gone.
+ */
+export async function addAndRefresh(
+  userId: string,
+  lever: string,
+  typed: string,
+  notify: (text: string, detail?: string | null) => void,
+): Promise<void> {
+  if (typed) {
+    const res = await createActivity(userId, lever, typed).catch(fail);
+    if (!res.ok) {
+      notify(
+        res.error === "full" ? "Ten is the maximum" : `Didn't add "${typed}"`,
+        res.error === "full" ? ACTIVITY_FULL_COPY : res.error,
+      );
+    }
+  }
+  await refreshStatus().catch(() => {
+    // The edits landed; only the reload failed. The next focus refresh picks
+    // it up.
+  });
 }
 
 export async function renameActivity(
@@ -133,6 +164,27 @@ export async function deleteActivity(
     .delete()
     .eq("id", id)
     .eq("user_id", userId);
+
+  return error ? fail(error) : { ok: true };
+}
+
+/**
+ * Every activity on one lever, retired ones included. The lever itself, and
+ * every day it was logged, are untouched.
+ *
+ * Retired rows go too: `unique (user_id, lever, label)` covers them, so leaving
+ * them behind would block re-adding a name you just cleared, with nothing on
+ * screen to explain why.
+ */
+export async function deleteAllActivities(
+  userId: string,
+  lever: string,
+): Promise<ActivityResult> {
+  const { error } = await supabase
+    .from("playbook")
+    .delete()
+    .eq("user_id", userId)
+    .eq("lever", lever);
 
   return error ? fail(error) : { ok: true };
 }

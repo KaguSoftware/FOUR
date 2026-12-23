@@ -25,9 +25,8 @@ import { bottomInset, color, radius, space, TAP } from "@/theme";
 /**
  * The Android answer to "that didn't save".
  *
- * A dozen failures in this app were reported with `Alert.alert` — "Didn't
- * save", "Couldn't export", "That change didn't reach the server". On iOS a
- * modal alert is the right instrument for that: it is what the platform uses
+ * Failures like "Didn't save" or "That change didn't reach the server". On iOS
+ * a modal alert is the right instrument for that: it is what the platform uses
  * for a message with one thing to say. On Android it is not. A modal dialog
  * there means *a decision is required*, and using one to say "the network
  * blinked" stops the app dead, dims the screen, and demands a tap to
@@ -35,8 +34,7 @@ import { bottomInset, color, radius, space, TAP } from "@/theme";
  * a Snackbar: it appears at the bottom, states the fact, offers at most one
  * action, and leaves on its own.
  *
- * So this exists, and `notify()` routes to it on Android while iOS keeps the
- * Alert it already shipped. **Confirmations are NOT routed here** — archiving
+ * So `notify()` routes to this on Android while iOS keeps the Alert. **Confirmations are NOT routed here** — archiving
  * a lever, signing out, deleting an account still raise a real dialog on both
  * platforms, because those genuinely require a decision and must block. See
  * `notify` below for the line.

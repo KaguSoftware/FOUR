@@ -14,11 +14,9 @@ import { supabase } from "./supabase";
  * `canceled: true` marks the user closing the dialog themselves. That is not
  * an error and must not be rendered as one; the screen ignores it.
  *
- * `detail` carries the redirect URL and the browser's verdict. It exists
- * because this flow spent a debugging session unfalsifiable: every non-success
- * was reported as a cancellation, so a redirect landing somewhere unexpected
- * showed the user precisely nothing. Anything that is not a plain user
- * cancellation must be able to say where it actually went.
+ * `detail` carries the redirect URL and the browser's verdict. Anything that
+ * is not a plain user cancellation must be able to say where it actually
+ * went, or a redirect landing somewhere unexpected shows nothing at all.
  *
  * `supabase: true` marks a failure that happened AFTER the provider handed us
  * a valid identity token — Supabase itself rejected it. It exists so the
@@ -34,6 +32,8 @@ export type OAuthResult =
       canceled?: boolean;
       detail?: string;
       supabase?: boolean;
+      /** No network. Another way in would fail the same way. */
+      offline?: boolean;
     };
 
 /**
@@ -121,9 +121,14 @@ export async function signInWithGoogle(): Promise<OAuthResult> {
   const native = await signInWithGoogleNative();
 
   // Anything the browser cannot improve on goes straight back to the caller.
+  // That includes no network: opening a browser onto a dead connection only
+  // replaces a clear "no connection" with a page that will not load.
   if (
     native !== null &&
-    (native.ok || native.canceled === true || native.supabase === true)
+    (native.ok ||
+      native.canceled === true ||
+      native.supabase === true ||
+      native.offline === true)
   ) {
     return native;
   }
@@ -137,6 +142,9 @@ export async function signInWithGoogle(): Promise<OAuthResult> {
   const web = await signInWithGoogleWeb();
   if (web.ok) return web;
 
+  // The browser's reason, because the browser is the attempt the user just
+  // watched fail. The native one survives in `detail`, which the sign-in
+  // screen logs even when the browser was closed rather than failed.
   const detail = [nativeDetail, web.detail].filter(Boolean).join(" · ");
   return { ...web, detail: detail || undefined };
 }
@@ -154,27 +162,15 @@ export async function signInWithGoogle(): Promise<OAuthResult> {
  * photographing. The number is the only part worth keeping, and it belongs in
  * `detail`, not in the user's face.
  *
+ * Only one code gets its own sentence: `7`, no network, the one failure that
+ * is returned to the user instead of falling through to the browser. Every
+ * other code falls through, and the browser's own result is what gets shown.
+ *
  * **Codes arrive as STRINGS.** `ErrorDto.kt` does `codeInt.toString()` and
  * `RNGoogleSigninModule` uses `String.valueOf(...)`, so `e.code === 8` never
  * matches anything. Compare against strings.
  */
-function googleReason(code: string | null): string {
-  switch (code) {
-    case "7":
-      return "no connection to google — check the network and try again";
-    case "8":
-      return "google could not complete sign-in on this device";
-    case "10":
-      return "this build is not registered with google — a retry will not help";
-    case "12500":
-      return "google sign-in failed on this device";
-    case "16":
-    case "17":
-      return "google play services is unavailable on this device";
-    default:
-      return "google sign-in failed";
-  }
-}
+const GMS_NETWORK_ERROR = "7";
 
 /**
  * Sign in with Google on Android, via the legacy `GoogleSignIn` intent flow.
@@ -276,9 +272,13 @@ async function signInWithGoogleNative(): Promise<OAuthResult | null> {
     }
 
     const code = isErrorWithCode(e) ? String(e.code) : null;
+    const offline = code === GMS_NETWORK_ERROR;
     return {
       ok: false,
-      reason: googleReason(code),
+      reason: offline
+        ? "no connection to google. check the network and try again."
+        : "google sign-in failed",
+      offline,
       // `gms=` and not `code=` on purpose: the web path's detail carries a
       // landing URL that can contain an OAuth `code=` parameter, and the
       // sign-in screen greps this string to show the status code in release

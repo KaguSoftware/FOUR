@@ -1,5 +1,9 @@
 import { useRef } from "react";
-import { View, type ScrollView } from "react-native";
+import {
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import { useRouter } from "expo-router";
 import { monthsBetween } from "@four/core";
 
@@ -13,8 +17,8 @@ import { useStatus } from "@/lib/use-status";
 export default function HistoryScreen() {
   const router = useRouter();
   const { status } = useStatus();
-  const scrollRef = useRef<ScrollView>(null);
-  const monthsRef = useRef<View>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const monthsRef = useRef<ViewInstance>(null);
 
   // "Swipe back in time" needs somewhere to swipe to. Same earliest-date rule
   // the pager itself uses.

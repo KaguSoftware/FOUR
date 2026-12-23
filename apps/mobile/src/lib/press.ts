@@ -34,11 +34,9 @@ import { color } from "@/theme";
  *
  * ## One colour, because a ripple is not a fill
  *
- * This took four tones — `line`, `line-hi`, `surface`, `down` — chosen as
- * "the same three surfaces the iOS pressed states use, so the two platforms
- * are answering with the same palette". That was the wrong model, and it made
- * **every ripple in the app invisible**. Measured against the ground each one
- * is actually drawn on:
+ * Matching the iOS pressed-state tones per surface does not work: a ripple in
+ * a surface's own neighbouring tone is **invisible**. Measured against the
+ * grounds the ripples are drawn on:
  *
  * ```
  *              bg   surface  surface-hi  line
@@ -52,21 +50,19 @@ import { color } from "@/theme";
  * the eye catches. A ripple is a translucent radial wash that peaks and
  * decays in ~300ms, drawn by `RippleDrawable` at its own alpha — so the
  * number above is an upper bound on an effect that is already weaker than it.
- * At 1.2:1 there is nothing to see. The Android pass added ripples to
- * twenty-eight controls and none of them ever drew.
+ * At 1.2:1 there is nothing to see.
  *
  * Material's own model is one `colorControlHighlight` for the whole theme,
  * not one per surface, for exactly this reason. **`ink-mute` is the only
  * token in this palette that clears 3:1 against every ground the app ripples
  * on** — 5.48 on `bg`, 5.08 on `surface`, 4.60 on `surface-hi`, 3.77 on
  * `line`, and 3.02 against `ink` itself, which is the brightest a day cell
- * can get. So there is one neutral, and picking a tone per control is no
- * longer a decision anyone has to make correctly.
+ * can get. So there is one neutral, and no tone to pick per control.
  *
  * `destructive` is the one exception, and it is a statement rather than a
  * surface match: the two rows that sign you out and delete your account, and
  * the "didn't happen" control in the log sheet. `down` at 3.85–5.60 across
- * those grounds. It was `down-dim` at 1.52, which is to say it was nothing.
+ * those grounds (`down-dim`, at 1.52, would not show).
  */
 export function ripple(
   tone: "neutral" | "destructive" = "neutral",

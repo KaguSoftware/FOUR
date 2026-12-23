@@ -1,12 +1,9 @@
 /**
  * The pixel wall.
  *
- * `/proof` used to be a chart. It answered "is this doing anything" with a
- * polyline of self-reported energy ratings, which is a question you have to
- * already care about to go and look at. This replaces it with something that
- * can be read in the half second it takes to land on the tab: a screen full of
- * cells, of which as many are lit as the fraction of this month you have been
- * up.
+ * Something that can be read in the half second it takes to land on the tab:
+ * a screen full of cells, of which as many are lit as the fraction of this
+ * month you have been up.
  *
  * **The message is made of the cells that never light.** A fixed set of them
  * is masked out in the shape of the letters, and the lit cells are the ground

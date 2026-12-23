@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -12,7 +11,8 @@ import {
   StyleSheet,
   View,
   type LayoutChangeEvent,
-  type ScrollView,
+  type ScrollViewInstance,
+  type ViewInstance,
 } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -116,9 +116,9 @@ export function Spotlight({
   /** Changes when the card does. Drives the flight and the announcement. */
   stepKey: string;
   /** The element to light, or null for a card on a plain scrim. */
-  target: RefObject<View | null> | null;
+  target: RefObject<ViewInstance | null> | null;
   /** Only for screens that scroll — targets are brought into view. */
-  scrollRef?: RefObject<ScrollView | null>;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
   /** Change it when the target moves or resizes without the step changing. */
   measureKey?: unknown;
   text: string;
@@ -153,10 +153,12 @@ export function Spotlight({
   say: string;
 }) {
   const reduce = useReduceMotion();
-  const [rect, setRect] = useState<Rect | null>(null);
+  const [measured, setRect] = useState<Rect | null>(null);
+  // No target is no hole, whatever was measured for the last one.
+  const rect = target ? measured : null;
   const [frame, setFrame] = useState<{ w: number; h: number } | null>(null);
   const [cardH, setCardH] = useState(0);
-  const overlayRef = useRef<View>(null);
+  const overlayRef = useRef<ViewInstance>(null);
 
   const doing = !!cue;
   const open = doing || live;
@@ -184,61 +186,58 @@ export function Spotlight({
    * ACTUALLY moved: it stops at its own ends, and trusting the request would
    * leave `scrollY` wrong for every step after.
    */
-  const measure = useCallback(() => {
-    const overlay = overlayRef.current;
-    const node = target?.current;
-    if (!overlay || !node) return;
-
-    const read = (then: (r: Rect, height: number) => void) =>
-      node.measureInWindow((x, y, w, h) => {
-        overlay.measureInWindow((ox, oy, _ow, oh) => {
-          if (!w || !h) return;
-          then(
-            {
-              x: x - ox - HOLE_PAD,
-              y: y - oy - HOLE_PAD,
-              w: w + HOLE_PAD * 2,
-              h: h + HOLE_PAD * 2,
-            },
-            oh,
-          );
-        });
-      });
-
-    const settle = (r: Rect) => setRect((prev) => (same(prev, r) ? prev : r));
-
-    read((r, height) => {
-      const bottomMax = height - clearBottom;
-      const topMin = space[12];
-      let dy = 0;
-      if (r.y + r.h > bottomMax) dy = r.y + r.h - bottomMax + space[4];
-      else if (r.y < topMin) dy = Math.max(-scrollY.current, r.y - topMin);
-      // Never push the top of a tall target off the screen to show its end.
-      if (dy > 0) dy = Math.min(dy, Math.max(0, r.y - topMin));
-
-      const scroll = scrollRef?.current;
-      if (Math.abs(dy) < 1 || !scroll) return settle(r);
-
-      const from = scrollY.current;
-      scroll.scrollTo({ y: from + dy, animated: false });
-      requestAnimationFrame(() =>
-        read((after) => {
-          scrollY.current = from + (r.y - after.y);
-          settle(after);
-        }),
-      );
-    });
-  }, [target, scrollRef, clearBottom]);
-
+  // Defined inside the effect that runs it, so it closes over the current
+  // target and nothing has to be memoised by hand.
   useEffect(() => {
-    if (!frame) return;
-    if (!target) {
-      setRect(null);
-      return;
-    }
+    if (!frame || !target) return;
+    const measure = () => {
+      const overlay = overlayRef.current;
+      const node = target?.current;
+      if (!overlay || !node) return;
+
+      const read = (then: (r: Rect, height: number) => void) =>
+        node.measureInWindow((x, y, w, h) => {
+          overlay.measureInWindow((ox, oy, _ow, oh) => {
+            if (!w || !h) return;
+            then(
+              {
+                x: x - ox - HOLE_PAD,
+                y: y - oy - HOLE_PAD,
+                w: w + HOLE_PAD * 2,
+                h: h + HOLE_PAD * 2,
+              },
+              oh,
+            );
+          });
+        });
+
+      const settle = (r: Rect) => setRect((prev) => (same(prev, r) ? prev : r));
+
+      read((r, height) => {
+        const bottomMax = height - clearBottom;
+        const topMin = space[12];
+        let dy = 0;
+        if (r.y + r.h > bottomMax) dy = r.y + r.h - bottomMax + space[4];
+        else if (r.y < topMin) dy = Math.max(-scrollY.current, r.y - topMin);
+        // Never push the top of a tall target off the screen to show its end.
+        if (dy > 0) dy = Math.min(dy, Math.max(0, r.y - topMin));
+
+        const scroll = scrollRef?.current;
+        if (Math.abs(dy) < 1 || !scroll) return settle(r);
+
+        const from = scrollY.current;
+        scroll.scrollTo({ y: from + dy, animated: false });
+        requestAnimationFrame(() =>
+          read((after) => {
+            scrollY.current = from + (r.y - after.y);
+            settle(after);
+          }),
+        );
+      });
+    };
     const timers = MEASURE_AT.map((ms) => setTimeout(measure, ms));
     return () => timers.forEach(clearTimeout);
-  }, [frame, target, measure, stepKey, measureKey]);
+  }, [frame, target, scrollRef, clearBottom, stepKey, measureKey]);
 
   // The hole, animated. Rect state drives four shared values so the spotlight
   // FLIES between targets on a spring instead of cutting; reduce-motion
@@ -528,7 +527,7 @@ const styles = StyleSheet.create({
   },
   cardSlot: { position: "absolute", left: space[5], right: space[5] },
   cardCenter: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     paddingHorizontal: space[5],
   },

@@ -10,12 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * Proof — the wall.
  *
- * This page was a chart. It answered "is this doing anything" with a polyline
- * of self-reported energy ratings — a question you had to already care about
- * to come and look at — and asked for two ratings and a journal entry in
- * exchange. Nobody read it.
- *
- * It is now a screen full of cells, of which as many are lit as the fraction
+ * A screen full of cells, of which as many are lit as the fraction
  * of this month you have been up. **The message is made of the cells that
  * never light**, a stencil with the earned ground filling in around it. At
  * nothing it is uniformly dark and says nothing; half a month in, half of it

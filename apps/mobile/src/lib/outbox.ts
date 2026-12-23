@@ -1,13 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  canAddActivity,
   capped,
   enqueue,
-  findActivity,
   normalizeActivityLabel,
   pending,
-  retireCandidate,
-  settle,
+  planActivityUse,
   splitDetail,
   OUTBOX_MAX,
   type ActivityRow,
@@ -27,10 +24,8 @@ import { currentBoundaryHour, today } from "./status";
  * **The store is in memory and AsyncStorage is the backup, not the other way
  * round.** A write updates the store synchronously and persists in the
  * background, so a tap shows up on the next frame rather than after a disk
- * round trip. It also means the log SHEET and the dashboard share one queue —
- * they are separate routes with separate component trees, and the sheet used to
- * have no way to tell the dashboard anything except by writing to the server
- * and hoping the dashboard refetched.
+ * round trip. It also means the log SHEET and the dashboard share one queue,
+ * though they are separate routes with separate component trees.
  *
  * **AsyncStorage, not SecureStore.** Nothing in this queue is a credential —
  * it is which levers were tapped — and SecureStore's 2048-byte value ceiling
@@ -190,12 +185,15 @@ export function queueWrite(
   lever: string,
   op: "log" | "undo",
   detail: string | null,
+  /** A plain tap: log it, and leave the day's detail as the server has it. */
+  opts: { keepDetail?: boolean } = {},
 ): OutboxItem[] {
   const grown = enqueue(queueStore.get(), {
     logged_for: today(),
     lever,
     op,
     detail,
+    ...(opts.keepDetail && op === "log" && !detail ? { keepDetail: true } : {}),
     queued_at: Date.now(),
   });
   const next = capped(grown);
@@ -254,20 +252,23 @@ type SendResult =
  * the length of a round trip. See `use-outbox.ts`.
  */
 export async function flush(userId: string): Promise<OutboxItem[]> {
-  let queue = queueStore.get();
-  if (queue.length === 0) return queue;
+  const settled: OutboxItem[] = [];
+  if (queueStore.get().length === 0) return settled;
 
   const blocked: BlockedItem[] = [];
 
-  for (const item of pending(queue)) {
+  for (const item of pending(queueStore.get())) {
     const result = await send(userId, item);
 
     if (!result.ok && !result.permanent) break;
 
     if (!result.ok) blocked.push({ ...item, reason: result.reason });
 
-    queue = settle(queue, item);
-    persist(userId, queue);
+    settled.push(item);
+    // Persisted from the LIVE queue minus what has been sent. The queue this
+    // loop started from is stale by now: a tap made while an item was in
+    // flight is not in it, and writing that copy back wiped the tap.
+    persist(userId, without(queueStore.get(), settled));
   }
 
   if (blocked.length) {
@@ -278,12 +279,48 @@ export async function flush(userId: string): Promise<OutboxItem[]> {
     });
   }
 
-  return queue;
+  return settled;
 }
 
-/** Publish a post-flush queue to every screen. */
-export function commitFlushed(queue: OutboxItem[]) {
-  queueStore.set(queue);
+/**
+ * The same intent, not just the same lever and day. Tapping a lever again while
+ * its first write is in flight replaces the queued item with a newer one, and
+ * that newer one has not been sent — settling by key alone dropped it.
+ */
+const same = (a: OutboxItem, b: OutboxItem) =>
+  a.logged_for === b.logged_for &&
+  a.lever === b.lever &&
+  a.queued_at === b.queued_at;
+
+const without = (queue: readonly OutboxItem[], done: readonly OutboxItem[]) =>
+  queue.filter((q) => !done.some((d) => same(d, q)));
+
+/**
+ * Take what was sent out of the queue, and nothing else.
+ *
+ * Works on the queue as it is NOW, not as it was when the flush began: anything
+ * tapped during the flush stays, and is sent next.
+ *
+ * Publishes nothing when nothing left the queue. A new array with the same
+ * items still notifies every subscriber, and `useOutbox` drains on every
+ * change, so an offline flush that sent nothing would start the next one at
+ * once, in a loop.
+ */
+export function commitFlushed(settled: OutboxItem[]) {
+  const current = queueStore.get();
+  const next = without(current, settled);
+  if (next.length !== current.length) queueStore.set(next);
+}
+
+/** One more use of an activity. */
+async function countUse(id: string, before: number) {
+  await supabase
+    .from("playbook")
+    .update({
+      use_count: before + 1,
+      last_used_at: new Date().toISOString(),
+    })
+    .eq("id", id);
 }
 
 async function send(userId: string, item: OutboxItem): Promise<SendResult> {
@@ -317,7 +354,7 @@ async function send(userId: string, item: OutboxItem): Promise<SendResult> {
    * must never turn a logged day into a lost one.
    *
    * At the cap this retires something first rather than being refused. The
-   * choice is `retireCandidate`'s: never a pinned row, never one used more
+   * choice is `planActivityUse`'s: never a pinned row, never one used more
    * than once. If nothing qualifies it creates nothing at all — the day still
    * logs, and the playbook simply stops learning until the list is pruned.
    *
@@ -326,30 +363,55 @@ async function send(userId: string, item: OutboxItem): Promise<SendResult> {
    * first means the trigger finds room and does not have to pick for itself.
    */
   if (detail) {
-    const label = normalizeActivityLabel(detail);
-    const { data: existing } = await supabase
-      .from("playbook")
-      .select("id, lever, label, use_count, last_used_at, is_pinned, archived")
+    /**
+     * **One playbook row per activity, never one for the whole string.**
+     * `detail` is the day's joined text — "Gym · Run" once two have been done —
+     * and this used to file all of it as a single activity, so every extra pick
+     * minted a longer bogus chip ("Gym · Run · Gym · Run"). Only an activity
+     * that was not already on the day's entry is counted as used, so a replayed
+     * item and the ones already recorded do not inflate it.
+     */
+    const { data: current } = await supabase
+      .from("entries")
+      .select("detail")
       .eq("user_id", userId)
+      .eq("logged_for", item.logged_for)
       .eq("lever", item.lever)
-      .eq("archived", false);
+      .maybeSingle();
+    const had = new Set(
+      splitDetail(current?.detail ?? null).map((s) => s.toLowerCase()),
+    );
 
-    const rows = (existing ?? []) as ActivityRow[];
-    const known = findActivity(rows, label);
-    const retire = retireCandidate(rows, label);
-    // At the cap with nothing safe to evict: skip the playbook entirely. The
-    // entry still carries the full detail.
-    const blocked = !known && !retire && !canAddActivity(rows.length);
+    for (const part of splitDetail(detail)) {
+      const label = normalizeActivityLabel(part);
+      const fresh = !had.has(part.toLowerCase());
 
-    if (retire) {
-      await supabase
+      const { data: existing } = await supabase
         .from("playbook")
-        .update({ archived: true })
-        .eq("id", retire.id)
-        .eq("user_id", userId);
-    }
+        .select("id, lever, label, use_count, last_used_at, is_pinned, archived")
+        .eq("user_id", userId)
+        .eq("lever", item.lever);
 
-    if (!blocked) {
+      const rows = (existing ?? []) as ActivityRow[];
+      const plan = planActivityUse(rows, label);
+      // Full, with nothing safe to retire. The entry still has the detail.
+      if (plan.kind === "skip") continue;
+
+      if (plan.kind === "use") {
+        playbookId = plan.row.id;
+        if (fresh) await countUse(plan.row.id, plan.row.use_count);
+        continue;
+      }
+
+      if (plan.retire) {
+        await supabase
+          .from("playbook")
+          .update({ archived: true })
+          .eq("id", plan.retire.id)
+          .eq("user_id", userId);
+      }
+
+      // Still an upsert: another device may have added it a moment ago.
       const { data } = await supabase
         .from("playbook")
         .upsert(
@@ -361,16 +423,15 @@ async function send(userId: string, item: OutboxItem): Promise<SendResult> {
 
       if (data) {
         playbookId = data.id;
-        await supabase
-          .from("playbook")
-          .update({
-            use_count: (data.use_count ?? 0) + 1,
-            last_used_at: new Date().toISOString(),
-          })
-          .eq("id", data.id);
+        if (fresh) await countUse(data.id, data.use_count ?? 0);
       }
     }
   }
+
+  // A plain tap names no detail, so it must not write one. An upsert only
+  // updates the columns it is given: leaving these out keeps whatever another
+  // device recorded for the day, which this phone may not have loaded yet.
+  const keep = item.keepDetail === true;
 
   const { error } = await supabase.from("entries").upsert(
     {
@@ -382,8 +443,7 @@ async function send(userId: string, item: OutboxItem): Promise<SendResult> {
       // Still written, and still the joined string. A shipped build reads this
       // column and knows nothing about `actions`, so it stays the record of
       // record until no installed client depends on it. See the migration.
-      detail: detail || null,
-      playbook_id: playbookId,
+      ...(keep ? {} : { detail: detail || null, playbook_id: playbookId }),
       // Which boundary filed this day, recorded so the row explains itself
       // later. Nothing derives uptime from it — `logged_for` is still the only
       // date any reader keys off — but it is what makes changing the setting
@@ -398,7 +458,9 @@ async function send(userId: string, item: OutboxItem): Promise<SendResult> {
     return { ok: false, permanent: isPermanent(error), reason: error.message };
   }
 
-  await syncActions(userId, item.logged_for, item.lever, detail || null);
+  if (!keep) {
+    await syncActions(userId, item.logged_for, item.lever, detail || null);
+  }
   return { ok: true };
 }
 

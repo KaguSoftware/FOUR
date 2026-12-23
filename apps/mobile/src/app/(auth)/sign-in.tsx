@@ -132,14 +132,20 @@ export default function SignInScreen() {
       setBusy(false);
     }
 
-    // Closing the sheet is a decision, not a failure.
-    if (res.ok || res.canceled) return;
+    if (res.ok) return;
 
     // Deliberately NOT `__DEV__`-gated, and there is no babel config in this
     // project stripping console calls, so this reaches logcat from a release
     // build too — `adb logcat -s ReactNativeJS:V` is the cheapest way to read
     // the full detail off a device that is not a dev machine.
+    //
+    // Before the cancellation check: when the native attempt fails and the
+    // user then closes the browser it fell through to, the result is a cancel
+    // whose detail still carries the native failure.
     if (res.detail) console.warn("[oauth]", res.reason, res.detail);
+
+    // Closing the sheet is a decision, not a failure.
+    if (res.canceled) return;
 
     // The full detail stays development-only: the web path's copy carries the
     // landing URL, which can hold a live authorization code and is not

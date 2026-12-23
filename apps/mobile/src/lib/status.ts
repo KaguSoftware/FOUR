@@ -172,8 +172,16 @@ export type DerivedStatus = ReturnType<typeof deriveStatus>;
 export async function loadStatus() {
   const {
     data: { user },
+    error: userError,
   } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!user) {
+    // `getUser` does not throw offline: it resolves with no user and a fetch
+    // error. Null would tell every screen the user had signed out and replace
+    // the cached dashboard with "Signed out.", so a network failure throws.
+    // Only the server saying no is a sign-out.
+    if (userError && !isAuthRejection(userError)) throw userError;
+    return null;
+  }
 
   const now = today();
 
@@ -209,7 +217,7 @@ export async function loadStatus() {
         // phone could be a different three from the browser's, which is
         // exactly the divergence core exists to prevent. `rankActivities` is
         // the single answer now, and every consumer goes through it.
-        .select("id, lever, label, use_count, last_used_at, is_pinned, archived")
+        .select("id, lever, label, use_count, last_used_at, is_pinned, archived, created_at")
         .eq("user_id", user.id),
       supabase
         .from("levers")
@@ -231,13 +239,13 @@ export async function loadStatus() {
       // limit would quietly empty old ones.
       //
       // The retired kinds — `energy`, `sleep`, `note`, `weight` — still come
-      // back and still render where they were written. Only `mood` is written
-      // from here on; a reading stops being COLLECTED, it does not stop
-      // having happened.
+      // back and still render where they were written. Only `mood` is
+      // written; a reading stops being COLLECTED, it does not stop having
+      // happened.
       //
       // No `amount`: that column exists only after the optional-weight
       // migration, so selecting it unconditionally would break the dashboard
-      // on a database without it. Nothing reads it any more either way.
+      // on a database without it, and nothing reads it.
       supabase
         .from("signals")
         .select("observed_on, kind, value, detail")
@@ -264,6 +272,13 @@ export async function loadStatus() {
         .eq("user_id", user.id)
         .not("note", "is", null),
     ]);
+
+  // Without these two there is no dashboard, only a wrong one: read as `[]`, a
+  // failure would draw 0/30 with "Nothing logged yet". Thrown, the caller keeps
+  // what it already had and says the system is unreachable.
+  // The other tables stay forgiving, as their notes below explain.
+  if (entryRes.error) throw entryRes.error;
+  if (leverRes.error) throw leverRes.error;
 
   const row = (stateRes.data ?? {}) as Record<string, unknown>;
   const state: SystemState = {
@@ -318,7 +333,24 @@ export async function loadStatus() {
     // Live on screen for 24h after it first landed, then it is history.
     liveMilestone:
       milestone && milestone.first_hit_on >= now ? milestone.kind : null,
+    /**
+     * The notes could not be read, so `outageNotes` is empty rather than
+     * known to be empty. The note sheet must not offer to save over a note it
+     * never saw: saving an empty field clears the stored one.
+     */
+    outageNotesFailed: outageRes.error !== null,
   };
+}
+
+/**
+ * The server refused the session, as opposed to not being reached.
+ *
+ * Same rule as `userStillExists` in `session.tsx`: a 4xx from the auth server
+ * is an answer, while a network failure (no status) or a 5xx is not.
+ */
+function isAuthRejection(error: { status?: number }): boolean {
+  const status = error.status;
+  return typeof status === "number" && status >= 400 && status < 500;
 }
 
 /**

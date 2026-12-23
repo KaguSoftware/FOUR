@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
-import { useHeaderHeight } from "@react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
+import { leaveScreen } from "@/lib/back";
 
 import { Button } from "@/components/button";
 import { field, fieldTint } from "@/components/fields";
@@ -45,7 +46,7 @@ export default function ChangePasswordScreen() {
     setBusy(false);
 
     if (error) return setError(error.message.toLowerCase());
-    router.back();
+    leaveScreen(router);
   }
 
   return (

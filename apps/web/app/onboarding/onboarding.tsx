@@ -98,7 +98,7 @@ function Levers({
     <>
       <div className="mb-10">
         <p className="text-ink text-lg leading-snug">
-          four things you&apos;d like to do every day. do any{" "}
+          a few things you&apos;d like to do every day. do any{" "}
           <strong className="font-medium">one</strong> and the day counts.
         </p>
         <p className="text-ink-mute mt-3 text-sm leading-relaxed">

@@ -12,14 +12,12 @@ import * as Haptics from "expo-haptics";
  * outright** — its own type docs read "Android's `Vibrator` API is not
  * recommended for implementing haptics feedback. Instead, you should use
  * `performAndroidHapticsAsync`, which is similar to iOS haptic feedback and
- * does not require `VIBRATE` permission." The old code used `impactAsync`
- * everywhere, which meant Android got a raw buzz of a fixed duration where
- * the OS has a whole set of tuned constants, AND the app declared a
- * permission it did not need. `app.json` now blocks `VIBRATE` outright, which
- * is only safe because nothing below reaches for the vibrator on Android.
+ * does not require `VIBRATE` permission." On Android it is a raw buzz of a
+ * fixed duration where the OS has a set of tuned constants. `app.json` blocks
+ * `VIBRATE` outright, which is only safe because nothing below reaches for
+ * the vibrator on Android.
  *
- * iOS keeps the exact `ImpactFeedbackStyle` values it already shipped. These
- * were tuned on a device and this file is not the place to relitigate them.
+ * The iOS `ImpactFeedbackStyle` values were tuned on a device.
  *
  * Every function is fire-and-forget. A haptic that fails is not worth a
  * rejected promise reaching a call site that was about to log a day.
@@ -53,7 +51,7 @@ export function committed() {
  *
  * Android names this one precisely — `Drag_Start` is "the user has started a
  * drag-and-drop gesture; the drag target has just been picked up" — where iOS
- * has only the generic impact the old code used.
+ * has only a generic impact.
  */
 export function pickedUp() {
   fire(() =>

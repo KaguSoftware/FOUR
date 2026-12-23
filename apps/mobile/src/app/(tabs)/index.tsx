@@ -5,10 +5,24 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AppState, RefreshControl, View, type ScrollView } from "react-native";
+import {
+  AppState,
+  RefreshControl,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Localization from "expo-localization";
-import { applyToDay, CORNER_COPY, MILESTONE_COPY, moodWeek } from "@four/core";
+import {
+  applyToDay,
+  CORNER_COPY,
+  MILESTONE_COPY,
+  moodWeek,
+  orderActivities,
+  splitDetail,
+  type ActivityRow,
+} from "@four/core";
 
 import { TextButton } from "@/components/button";
 import { DashboardView, StateLabel } from "@/components/dashboard-view";
@@ -21,6 +35,7 @@ import { Takeover } from "@/components/takeover";
 import { Body } from "@/components/ui";
 import { confirmArchive } from "@/lib/archive";
 import { useAndroidBack } from "@/lib/back";
+import { loadActivityOrder, orderStore } from "@/lib/activity-order";
 import { loadGuide, pointAtCorner } from "@/lib/guide";
 import { archiveLever, reorderLevers } from "@/lib/levers";
 import { saveMood } from "@/lib/mood";
@@ -61,12 +76,8 @@ export default function StatusScreen() {
   /**
    * The mood write's state. The READING itself comes from `status.signals`.
    *
-   * There used to be a separate `loadMood` round trip here for today's single
-   * row, on the argument that folding it into the status query would refetch
-   * it on every lever tap. That argument died when the strip started needing a
-   * week: `loadStatus` already selects every signal unbounded, so the row was
-   * being fetched anyway and the extra request was pure latency. The web
-   * client had already reached the same conclusion.
+   * No separate round trip for today's row: `loadStatus` already selects every
+   * signal, and the strip needs a fortnight of them anyway.
    */
   const [moodFailed, setMoodFailed] = useState(false);
   const [moodSaving, setMoodSaving] = useState(false);
@@ -83,14 +94,14 @@ export default function StatusScreen() {
     value: number;
   } | null>(null);
 
-  const scrollRef = useRef<ScrollView>(null);
-  const takeoverScroll = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const takeoverScroll = useRef<ScrollViewInstance>(null);
   // `collapsable={false}` where these land — Android flattens a styleless View
   // out of the native tree, and a flattened view cannot be measured.
-  const leversRef = useRef<View>(null);
-  const moodRef = useRef<View>(null);
-  const cornerRef = useRef<View>(null);
-  const playbookRef = useRef<View>(null);
+  const leversRef = useRef<ViewInstance>(null);
+  const moodRef = useRef<ViewInstance>(null);
+  const cornerRef = useRef<ViewInstance>(null);
+  const playbookRef = useRef<ViewInstance>(null);
 
   /**
    * Edit mode, and everything that ends it.
@@ -131,6 +142,12 @@ export default function StatusScreen() {
     if (userId) loadGuide(userId);
   }, [userId]);
   const guide = useGuide(userId);
+
+  // How each lever's activities are ordered on this device. The ticks follow it.
+  useEffect(() => {
+    if (userId) loadActivityOrder(userId);
+  }, [userId]);
+  const orders = useSyncExternalStore(orderStore.subscribe, orderStore.get);
 
   // NEVER over the recovery screen. Someone 3+ days down gets it whole and
   // unavoidable, and the first-open tutorial arrives once they are back up.
@@ -221,19 +238,53 @@ export default function StatusScreen() {
 
 
   /**
-   * One tap logs the day. A lever already lit opens the sheet instead, where
-   * what you did can be added and the day taken back.
-   *
-   * Logging used to open that sheet too, and wait there for a second tap on
-   * "just mark it up" — a step on the one path that is promised not to have
-   * any, and swiping the sheet away logged nothing at all.
+   * A lever with no activities logs on one tap. One with activities opens the
+   * sheet to ask which was done, and so does a lever already lit, where what
+   * you did can be added and the day taken back.
    */
+  const activitiesOf = (leverKey: string) => {
+    const order = orders?.orders[leverKey];
+    return orderActivities(
+      playbook.filter((p) => p.lever === leverKey) as ActivityRow[],
+      order?.mode,
+      order?.custom,
+    );
+  };
+
+  /**
+   * One flag per activity, per lever: was it done today. Read from the queue
+   * first, as the sheet does, so a pick that has not been sent yet still shows.
+   * Every activity, because the sheet lists every one.
+   */
+  const marks = Object.fromEntries(
+    levers.map((l) => {
+      const queued = queue.find((q) => q.logged_for === today && q.lever === l.key);
+      const detail = queued
+        ? queued.op === "log"
+          ? queued.detail
+          : null
+        : (entries.find((e) => e.logged_for === today && e.lever === l.key)
+            ?.detail ?? null);
+      const did = splitDetail(detail).map((s) => s.toLowerCase());
+      return [
+        l.key,
+        activitiesOf(l.key).map((a) => did.includes(a.label.toLowerCase())),
+      ];
+    }),
+  );
+
   const press = (lever: LeverRow) => {
-    if (shownAsLogged.includes(lever.key)) {
-      router.push({ pathname: "/log", params: { lever: lever.key } });
+    // A lever with activities asks which one (or just marks it up); one
+    // without logs on the tap, as before.
+    if (shownAsLogged.includes(lever.key) || activitiesOf(lever.key).length > 0) {
+      router.push({
+        pathname: "/log",
+        params: { lever: lever.key },
+      });
       return;
     }
-    write(lever.key, "log", null);
+    // A plain tap: whatever the day already records stays.
+    write(lever.key, "log", null, { keepDetail: true });
     if (hint === "outage") closeHint();
   };
 
@@ -261,7 +312,7 @@ export default function StatusScreen() {
             })
           }
           onLog={(lever, detail) => {
-            write(lever, "log", detail);
+            write(lever, "log", detail, { keepDetail: detail === null });
             if (hint) closeHint();
           }}
         />
@@ -328,7 +379,7 @@ export default function StatusScreen() {
             onRefresh={refresh}
             // `tintColor` is the iOS spinner and is IGNORED on Android, which
             // draws a Material circular indicator on its own opaque disc — both
-            // from the platform default, so on this palette it was a blue arc on
+            // from the platform default, which on this palette is a blue arc on
             // a white circle over a near-black screen. `colors` and
             // `progressBackgroundColor` are the Android half, and iOS ignores
             // them in turn.
@@ -340,6 +391,14 @@ export default function StatusScreen() {
         editing={editing}
         onEditingChange={setEditing}
         onLever={press}
+        marks={marks}
+        // A tap on a wobbling lever renames it. Edit mode stays on, like the
+        // "+": the sheet taking the focus must not end it.
+        onRename={(lever) => {
+          addingActivity.current = true;
+          if (hint === "edit") closeHint();
+          router.push({ pathname: "/add-lever", params: { rename: lever.id } });
+        }}
         // Adding is offered here because this is the screen where you notice a
         // lever is missing. Settings keeps the full manager.
         onAdd={() => router.push("/add-lever")}
@@ -384,8 +443,8 @@ export default function StatusScreen() {
           setJustSaved({ date: today, value: next });
           const { error } = await saveMood(state.user_id, today, next);
           setMoodSaving(false);
-          // Reported, not swallowed. Six paths in this app used to claim
-          // success unconditionally and this is not becoming the seventh.
+          // Reported, not swallowed: a write must never claim a success it did
+          // not get.
           if (error) {
             // Drop the optimistic value so the strip tells the truth about
             // what is actually stored, and the next drag is a real retry.

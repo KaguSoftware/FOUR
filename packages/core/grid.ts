@@ -22,11 +22,9 @@
  * Why the floor is 0.51: the binding constraint is separation from a DOWN cell,
  * not from the background. Nothing ever renders AT the floor now — zero levers
  * is a down day — so the dimmest thing actually drawn is one of four at L 0.62,
- * which measures **4.83:1 against a down cell**. The previous ramp put its
- * dimmest step on the floor itself at 3.07:1, so the most important read in the
- * grid got better with this change, not worse.
+ * which measures **4.83:1 against a down cell**.
  *
- * Honest limit, unchanged in kind: at four levers adjacent steps separate by
+ * Honest limit: at four levers adjacent steps separate by
  * 1.41–1.53:1, so a four-lever grid reads as *more or less filled* at a glance
  * rather than as an exact count. Two levers separate by 2.07:1 and read
  * cleanly. Down cells also carry a border that up cells do not, so state never
@@ -55,11 +53,10 @@ export const START_LEVERS_ERROR = "Name two levers to start.";
  *
  * **Why it is not simply `today - 29`.** That is a rolling window, and on a new
  * account a rolling window is read backwards. Three days in, twenty-seven cells
- * are blank and the three real ones sit at the BOTTOM-RIGHT, so the block reads
- * as filling upward from the end; worse, every cell moves one place left
- * overnight, so the day you logged yesterday is not where you left it. Someone
- * with three days of history is exactly the person who most needs the grid to
- * say *you have started*, and it was saying *you are nearly all gap*.
+ * would be blank with the three real ones at the BOTTOM-RIGHT, reading as
+ * filling upward from the end, and every cell would move one place left
+ * overnight. Someone with three days of history needs the grid to say *you
+ * have started*, not *you are nearly all gap*.
  *
  * Pinning to day one puts the first day in the first cell. Days after `today`
  * are the caller's `future` treatment — drawn as nothing, the same as a
@@ -120,19 +117,17 @@ function spanning(spans: readonly LeverSpan[], date: string): number {
  * How many levers you had on `date`.
  *
  * This is the denominator the grid shades against, and it is a function of the
- * day rather than of today. Using the CURRENT active count meant history
- * rewrote itself: adding a third lever turned every previously-complete
- * two-lever day from fully lit into two thirds, for a decision made afterwards.
+ * day rather than of today. The CURRENT active count would rewrite history:
+ * adding a third lever would turn every complete two-lever day into two thirds,
+ * for a decision made afterwards.
  *
- * **The hard part is dates we know nothing about, and getting it wrong is what
- * shipped first.** `levers.created_at` records when the ROW was written, not
- * when the lever entered someone's life — the migration that introduced the
- * table backfilled every existing lever with the timestamp of the migration
- * itself. Months of real entries sit before that stamp. The first version
- * floored the answer at 1 on the reasoning that a day before any lever existed
- * could have no entries on it, which is simply false for those rows, and the
- * result was that every one of those days rendered as one-of-one: a day where
- * you did half of what you had came out fully lit.
+ * **The hard part is dates we know nothing about.** `levers.created_at` records
+ * when the ROW was written, not when the lever entered someone's life — the
+ * migration that introduced the table backfilled every existing lever with the
+ * timestamp of the migration itself, and months of real entries sit before
+ * that stamp. Flooring the answer at 1 there would render each of those days
+ * as one-of-one, so a day where you did half of what you had would come out
+ * fully lit.
  *
  * So there is no floor of 1 here. Before the earliest thing we know about, the
  * answer is the earliest lever set we DO know about, projected backwards. That

@@ -1,10 +1,5 @@
 import { useEffect } from "react";
-import {
-  NativeTabs,
-  Icon,
-  Label,
-  VectorIcon,
-} from "expo-router/unstable-native-tabs";
+import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
@@ -24,17 +19,18 @@ import { color, size } from "@/theme";
  *
  * **`Label` and `Icon` must be DIRECT children of `NativeTabs.Trigger`.** They
  * are never rendered — expo-router walks the children and matches on strict
- * element identity (`child.type === Icon`), reading their props as config. A
- * wrapper component, however tidy, produces an element of the wrong type and is
- * silently dropped, which is exactly how this shipped with no icons at all. Do
+ * element identity (`child.type === NativeTabs.Trigger.Icon`), reading their
+ * props as config. A wrapper component, however tidy, produces an element of
+ * the wrong type and is silently dropped, leaving the tabs with no icons. Do
  * not factor these into a helper.
  *
  * **One `Icon` covers both platforms.** `sf` is read only when the build target
- * is iOS and `androidSrc` only on Android, so the unused branch costs nothing.
- * Android goes through `VectorIcon` because the alternative, `drawable`, is a
- * native resource that needs a prebuild and therefore cannot work in Expo Go.
+ * is iOS and `src` only on Android, so the unused branch costs nothing.
+ * Android uses `VectorIcon` with `MaterialIcons`, the glyphs the app was
+ * designed with. SDK 58 also offers `md` (a Material Symbol by name), which
+ * draws different glyphs, and `drawable`, which needs a native resource.
  * `VectorIcon` is *not* a valid child on its own — it is only understood as the
- * `src`/`androidSrc` prop of an `Icon`.
+ * `src` prop of an `Icon`.
  *
  * The palette, the type and the copy are identical on both. Those belong to the
  * brand, not the platform.
@@ -85,10 +81,9 @@ export default function TabsLayout() {
       tintColor={color.ink}
       // Both of these MUST be the {default, selected} form. A flat value
       // applies to the selected state too and silently overrides `tintColor` —
-      // the type docs say so outright — which left selected and unselected
-      // identical in colour. On iOS 26 the glass pill still showed which tab
-      // was active, so it looked correct; on anything without Liquid Glass
-      // there was no indicator at all. Reported from the device.
+      // the type docs say so outright — making selected and unselected
+      // identical in colour. On iOS 26 the glass pill hides that; on anything
+      // without Liquid Glass there is then no indicator at all.
       iconColor={{ default: color.inkMute, selected: color.ink }}
       labelStyle={{
         default: {
@@ -141,37 +136,37 @@ export default function TabsLayout() {
           selected label is the non-colour cue instead, and it applies to all
           four equally. */}
       <NativeTabs.Trigger name="index">
-        <Label>Home</Label>
-        <Icon
+        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
           sf="house"
-          androidSrc={<VectorIcon family={MaterialIcons} name="home" />}
+          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="home" />}
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="history">
-        <Label>History</Label>
-        <Icon
+        <NativeTabs.Trigger.Label>History</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
           sf="clock.arrow.circlepath"
-          androidSrc={<VectorIcon family={MaterialIcons} name="history" />}
+          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="history" />}
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="proof">
-        <Label>Proof</Label>
+        <NativeTabs.Trigger.Label>Proof</NativeTabs.Trigger.Label>
         {/* A grid, not a line chart. This was `chart.xyaxis.line` /
             `show-chart` when the screen WAS a chart; leaving it there would
             promise a trend and open a wall of pixels. */}
-        <Icon
+        <NativeTabs.Trigger.Icon
           sf="square.grid.3x3.fill"
-          androidSrc={<VectorIcon family={MaterialIcons} name="grid-on" />}
+          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="grid-on" />}
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="settings">
-        <Label>Settings</Label>
-        <Icon
+        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
           sf="gearshape"
-          androidSrc={<VectorIcon family={MaterialIcons} name="settings" />}
+          src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="settings" />}
         />
       </NativeTabs.Trigger>
     </NativeTabs>

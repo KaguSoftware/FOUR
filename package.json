@@ -26,9 +26,9 @@
     "icon:brand": "node scripts/make-brand-icons.mjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.3.11",
-    "@supabase/supabase-js": "^2.110.7",
-    "playwright": "^1.61.1",
+    "@electric-sql/pglite": "^0.3.16",
+    "@supabase/supabase-js": "^2.121.0",
+    "playwright": "^1.66.1",
     "typescript": "^5"
   }
 }
